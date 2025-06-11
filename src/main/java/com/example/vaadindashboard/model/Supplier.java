@@ -3,6 +3,8 @@ package com.example.vaadindashboard.model;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 @Entity
@@ -29,6 +31,9 @@ public class Supplier {
     
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    @OneToMany(mappedBy = "supplier", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<SupplierPart> supplierParts = new ArrayList<>();
     
     @PreUpdate
     protected void onUpdate() {
