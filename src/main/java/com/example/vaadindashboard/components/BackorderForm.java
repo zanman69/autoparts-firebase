@@ -14,6 +14,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.Key;
+import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
@@ -43,6 +44,7 @@ import java.util.stream.Collectors;
 
 public class BackorderForm extends FormLayout {
     
+    @SuppressWarnings("unused")
     private final CustomerService customerService;
     @SuppressWarnings("unused")
     private final ProductService productService;
@@ -137,23 +139,31 @@ public class BackorderForm extends FormLayout {
     }
     
     private void configureForm() {
+        // Create a mock customer
+        Customer francois = new Customer();
+        francois.setId(1L);
+        francois.setFirstName("Francois");
+        francois.setLastName("User");
+        francois.setEmail("francois@example.com");
+        francois.setPhone("+27123456789");
+        
         // Configure customer combo with search functionality
         customer.setItemLabelGenerator(Customer::getFullName);
-        customer.setItems(customerService.findAll());
+        customer.setItems(francois); // Set default customer
+        customer.setValue(francois); // Pre-select Francois
         customer.setAllowCustomValue(false);
         customer.setClearButtonVisible(true);
         customer.setPlaceholder("Search customer...");
-        customer.setWidthFull();
-        customer.addFocusListener(e -> {
-            if (customer.getDataProvider() == null) {
-                customer.setItems(customerService.findAll());
-            }
-        });
+        
+        // Add search functionality
         customer.addValueChangeListener(e -> {
             if (e.getValue() == null) {
-                customer.setItems(customerService.findAll());
+                customer.setItems(francois);
             }
         });
+        
+        // Set default currency to Rand
+        unitPrice.setPrefixComponent(new Span("R"));
         
         // Configure status combo
         status.setItems(OrderStatus.values());
@@ -230,13 +240,13 @@ public class BackorderForm extends FormLayout {
                 .setWidth("80px");
                 
         // Unit price column
-        itemsGrid.addColumn(item -> String.format("$%.2f", item.getUnitPrice()))
+        itemsGrid.addColumn(item -> String.format("R %,.2f", item.getUnitPrice()))
                 .setHeader("Unit Price")
                 .setFlexGrow(0)
                 .setWidth("120px");
                 
         // Total column
-        itemsGrid.addColumn(item -> String.format("$%,.2f", item.getQuantity() * item.getUnitPrice()))
+        itemsGrid.addColumn(item -> String.format("R %,.2f", item.getQuantity() * item.getUnitPrice()))
                 .setHeader("Total")
                 .setFlexGrow(0)
                 .setWidth("120px");
@@ -463,6 +473,21 @@ public class BackorderForm extends FormLayout {
     }
     
     private Component createButtonsLayout() {
+        // Configure button variants and click handlers
+        save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        delete.addThemeVariants(ButtonVariant.LUMO_ERROR);
+        close.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+        
+        // Add keyboard shortcuts
+        save.addClickShortcut(Key.ENTER);
+        close.addClickShortcut(Key.ESCAPE);
+        
+        // Configure button click handlers
+        save.addClickListener(event -> validateAndSave());
+        delete.addClickListener(event -> fireEvent(new DeleteEvent(this, backorderFormData)));
+        close.addClickListener(event -> fireEvent(new CloseEvent(this)));
+        
+        // Create button layout
         HorizontalLayout buttonLayout = new HorizontalLayout(save, delete, close);
         buttonLayout.setSpacing(true);
         buttonLayout.setJustifyContentMode(FlexComponent.JustifyContentMode.END);
@@ -480,9 +505,42 @@ public class BackorderForm extends FormLayout {
     
     private void validateAndSave() {
         try {
+            // Ensure the customer is set
+            if (backorderFormData.getCustomer() == null) {
+                Notification.show("Please select a customer");
+                return;
+            }
+            
+            // Ensure there are items in the order
+            if (backorderFormData.getItems() == null || backorderFormData.getItems().isEmpty()) {
+                Notification.show("Please add at least one item to the order");
+                return;
+            }
+            
+            // Set the order date if not set
+            if (backorderFormData.getOrderDate() == null) {
+                backorderFormData.setOrderDate(java.time.LocalDate.now());
+            }
+            
+            // Generate an order number if not set
+            if (backorderFormData.getOrderNumber() == null || backorderFormData.getOrderNumber().isEmpty()) {
+                backorderFormData.setOrderNumber("BO-" + System.currentTimeMillis());
+            }
+            
+            // Save the backorder
             binder.writeBean(backorderFormData);
             fireEvent(new SaveEvent(this, backorderFormData));
+            
+            // Show success message
+            Notification.show("Backorder saved successfully!");
+            
         } catch (ValidationException e) {
+            // Handle validation errors
+            Notification.show("Validation error: " + e.getMessage());
+            e.printStackTrace();
+        } catch (Exception e) {
+            // Handle other errors
+            Notification.show("Error saving backorder: " + e.getMessage());
             e.printStackTrace();
         }
     }
