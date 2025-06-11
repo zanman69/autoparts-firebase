@@ -77,8 +77,8 @@ class PartSupersessionServiceTest {
     @Test
     void create_ShouldCreateNewSupersession() {
         // Given
-        when(partService.findById(TEST_PART_ID)).thenReturn(Optional.of(testPart));
-        when(partService.findById(SUPER_PART_ID)).thenReturn(Optional.of(supersededPart));
+        when(partService.findById(TEST_PART_ID)).thenReturn(testPart);
+        when(partService.findById(SUPER_PART_ID)).thenReturn(supersededPart);
         when(partSupersessionRepository.existsByPartAndSupersededPart(testPart, supersededPart)).thenReturn(false);
         when(partSupersessionRepository.save(any(PartSupersession.class))).thenReturn(testSupersession);
         
@@ -107,8 +107,8 @@ class PartSupersessionServiceTest {
     @Test
     void create_ShouldThrowException_WhenSupersessionExists() {
         // Given
-        when(partService.findById(TEST_PART_ID)).thenReturn(Optional.of(testPart));
-        when(partService.findById(SUPER_PART_ID)).thenReturn(Optional.of(supersededPart));
+        when(partService.findById(TEST_PART_ID)).thenReturn(testPart);
+        when(partService.findById(SUPER_PART_ID)).thenReturn(supersededPart);
         when(partSupersessionRepository.existsByPartAndSupersededPart(testPart, supersededPart)).thenReturn(true);
         
         // When/Then
@@ -200,8 +200,8 @@ class PartSupersessionServiceTest {
     @Test
     void create_ShouldSaveNewSupersession_WhenValidInput() {
         // Given
-        when(partService.findById(TEST_PART_ID)).thenReturn(Optional.of(testPart));
-        when(partService.findById(SUPER_PART_ID)).thenReturn(Optional.of(supersededPart));
+        when(partService.findById(TEST_PART_ID)).thenReturn(testPart);
+        when(partService.findById(SUPER_PART_ID)).thenReturn(supersededPart);
         when(partSupersessionRepository.existsByPartAndSupersededPart(testPart, supersededPart)).thenReturn(false);
         when(partSupersessionRepository.save(any(PartSupersession.class))).thenAnswer(invocation -> {
             PartSupersession saved = invocation.getArgument(0);
@@ -222,7 +222,7 @@ class PartSupersessionServiceTest {
     @Test
     void create_ShouldThrowException_WhenPartNotFound() {
         // Given
-        when(partService.findById(TEST_PART_ID)).thenReturn(Optional.empty());
+        when(partService.findById(TEST_PART_ID)).thenThrow(new ResourceNotFoundException("Part not found"));
         
         // When/Then
         assertThrows(ResourceNotFoundException.class, 
@@ -233,8 +233,8 @@ class PartSupersessionServiceTest {
     @Test
     void create_ShouldThrowException_WhenSupersededPartNotFound() {
         // Given
-        when(partService.findById(TEST_PART_ID)).thenReturn(Optional.of(testPart));
-        when(partService.findById(SUPER_PART_ID)).thenReturn(Optional.empty());
+        when(partService.findById(TEST_PART_ID)).thenReturn(testPart);
+        when(partService.findById(SUPER_PART_ID)).thenThrow(new ResourceNotFoundException("Superseded part not found"));
         
         // When/Then
         assertThrows(ResourceNotFoundException.class, 
@@ -404,8 +404,8 @@ class PartSupersessionServiceTest {
     @Test
     void create_ShouldThrowException_WhenCircularReferenceWouldBeCreated() {
         // Given - A -> B exists
-        when(partService.findById(TEST_PART_ID)).thenReturn(Optional.of(testPart));
-        when(partService.findById(SUPER_PART_ID)).thenReturn(Optional.of(supersededPart));
+        when(partService.findById(TEST_PART_ID)).thenReturn(testPart);
+        when(partService.findById(SUPER_PART_ID)).thenReturn(supersededPart);
         
         // And we're trying to create B -> A which would create a circle
         when(partSupersessionRepository.existsByPartAndSupersededPart(supersededPart, testPart)).thenReturn(true);

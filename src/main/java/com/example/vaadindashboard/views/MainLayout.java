@@ -50,7 +50,7 @@ public class MainLayout extends AppLayout {
         nav.setLabel("Main Menu");
         
         // Dashboard
-        nav.addItem(new SideNavItem("Dashboard", DashboardView.class, VaadinIcon.DASHBOARD.create()));
+        nav.addItem(new SideNavItem("Dashboard", "dashboard", VaadinIcon.DASHBOARD.create()));
         
         // Parts Management
         SideNavItem partsSection = new SideNavItem("Parts");
@@ -72,6 +72,9 @@ public class MainLayout extends AppLayout {
         
         // Tickets
         nav.addItem(new SideNavItem("Tickets", "tickets", VaadinIcon.TICKET.create()));
+        
+        // Sage Integration
+        nav.addItem(new SideNavItem("Sage Sync", "sage-sync", VaadinIcon.CLOUD_O.create()));
         
         return nav;
     }

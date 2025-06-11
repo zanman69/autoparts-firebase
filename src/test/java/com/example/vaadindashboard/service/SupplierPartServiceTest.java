@@ -1,7 +1,6 @@
 package com.example.vaadindashboard.service;
 
 import com.example.vaadindashboard.exception.ResourceAlreadyExistsException;
-import com.example.vaadindashboard.exception.ResourceNotFoundException;
 import com.example.vaadindashboard.model.Part;
 import com.example.vaadindashboard.model.Supplier;
 import com.example.vaadindashboard.model.SupplierPart;
@@ -74,7 +73,7 @@ class SupplierPartServiceTest {
     void create_ShouldCreateNewSupplierPart() {
         // Given
         when(supplierService.findById(TEST_SUPPLIER_ID)).thenReturn(Optional.of(testSupplier));
-        when(partService.findById(TEST_PART_ID)).thenReturn(Optional.of(testPart));
+        when(partService.findById(TEST_PART_ID)).thenReturn(testPart);
         when(supplierPartRepository.existsBySupplierAndPart(testSupplier, testPart)).thenReturn(false);
         when(supplierPartRepository.countByPart(testPart)).thenReturn(0L);
         when(supplierPartRepository.save(any(SupplierPart.class))).thenReturn(testSupplierPart);
@@ -93,7 +92,7 @@ class SupplierPartServiceTest {
     void create_ShouldThrowException_WhenRelationshipExists() {
         // Given
         when(supplierService.findById(TEST_SUPPLIER_ID)).thenReturn(Optional.of(testSupplier));
-        when(partService.findById(TEST_PART_ID)).thenReturn(Optional.of(testPart));
+        when(partService.findById(TEST_PART_ID)).thenReturn(testPart);
         when(supplierPartRepository.existsBySupplierAndPart(testSupplier, testPart)).thenReturn(true);
         
         // When/Then

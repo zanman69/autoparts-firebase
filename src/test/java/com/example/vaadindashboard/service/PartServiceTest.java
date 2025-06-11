@@ -43,7 +43,7 @@ class PartServiceTest {
         testPart.setPartNumber(TEST_PART_NUMBER);
         testPart.setDescription("Test Part Description");
         testPart.setPrice(new BigDecimal("9.99"));
-        testPart.setStockQuantity(10);
+        testPart.setQuantityInStock(10);
         testPart.setActive(true);
         testPart.setCreatedAt(LocalDateTime.now());
     }
@@ -52,10 +52,18 @@ class PartServiceTest {
     void findById_ShouldReturnPart_WhenPartExists() {
         when(partRepository.findById(TEST_PART_ID)).thenReturn(Optional.of(testPart));
         
-        Optional<Part> found = partService.findById(TEST_PART_ID);
+        Part found = partService.findById(TEST_PART_ID);
         
-        assertTrue(found.isPresent());
-        assertEquals(TEST_PART_NUMBER, found.get().getPartNumber());
+        assertNotNull(found);
+        assertEquals(TEST_PART_NUMBER, found.getPartNumber());
+        verify(partRepository, times(1)).findById(TEST_PART_ID);
+    }
+    
+    @Test
+    void findById_ShouldThrowException_WhenPartNotFound() {
+        when(partRepository.findById(TEST_PART_ID)).thenReturn(Optional.empty());
+        
+        assertThrows(ResourceNotFoundException.class, () -> partService.findById(TEST_PART_ID));
         verify(partRepository, times(1)).findById(TEST_PART_ID);
     }
 
@@ -101,7 +109,7 @@ class PartServiceTest {
 
     @Test
     void updateStockQuantity_ShouldUpdateQuantity_WhenSufficientStock() {
-        int initialQuantity = testPart.getStockQuantity();
+        int initialQuantity = testPart.getQuantityInStock();
         int change = 5;
         
         when(partRepository.findById(TEST_PART_ID)).thenReturn(Optional.of(testPart));
@@ -109,7 +117,7 @@ class PartServiceTest {
         
         Part updated = partService.updateStockQuantity(TEST_PART_ID, change);
         
-        assertEquals(initialQuantity + change, updated.getStockQuantity());
+        assertEquals(initialQuantity + change, updated.getQuantityInStock());
         verify(partRepository, times(1)).save(testPart);
     }
 
