@@ -16,7 +16,6 @@ import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -144,13 +143,27 @@ class PartServiceTest {
         Pageable pageable = PageRequest.of(0, 10);
         Page<Part> page = new PageImpl<>(List.of(testPart));
         
-        when(partRepository.findByPartNumberContainingIgnoreCaseOrDescriptionContainingIgnoreCase(
-            keyword, keyword, pageable)).thenReturn(page);
+        when(partRepository.search(keyword, pageable)).thenReturn(page);
         
         Page<Part> result = partService.search(keyword, pageable);
         
         assertEquals(1, result.getTotalElements());
         assertEquals(TEST_PART_NUMBER, result.getContent().get(0).getPartNumber());
+    }
+    
+    @Test
+    void search_ShouldReturnAll_WhenKeywordIsEmpty() {
+        String keyword = "   ";
+        Pageable pageable = PageRequest.of(0, 10);
+        Page<Part> page = new PageImpl<>(List.of(testPart));
+        
+        when(partRepository.findAll(pageable)).thenReturn(page);
+        
+        Page<Part> result = partService.search(keyword, pageable);
+        
+        assertEquals(1, result.getTotalElements());
+        verify(partRepository, times(1)).findAll(pageable);
+        verify(partRepository, never()).search(anyString(), any());
     }
 
     @Test

@@ -1,7 +1,11 @@
 package com.example.vaadindashboard.repository;
 
 import com.example.vaadindashboard.model.Part;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -13,4 +17,9 @@ public interface PartRepository extends JpaRepository<Part, Long> {
     List<Part> findByCategory(String category);
     List<Part> findByActiveTrue();
     boolean existsByPartNumber(String partNumber);
+    
+    @Query("SELECT p FROM Part p WHERE " +
+           "LOWER(p.partNumber) LIKE LOWER(concat('%', :keyword, '%')) OR " +
+           "LOWER(p.description) LIKE LOWER(concat('%', :keyword, '%'))")
+    Page<Part> search(@Param("keyword") String keyword, Pageable pageable);
 }

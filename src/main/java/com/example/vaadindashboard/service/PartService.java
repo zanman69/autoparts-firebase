@@ -58,8 +58,10 @@ public class PartService {
      */
     public Page<Part> search(String keyword, Pageable pageable) {
         log.debug("Searching parts with keyword: {}", keyword);
-        return partRepository.findByPartNumberContainingIgnoreCaseOrDescriptionContainingIgnoreCase(
-            keyword, keyword, pageable);
+        if (keyword == null || keyword.trim().isEmpty()) {
+            return partRepository.findAll(pageable);
+        }
+        return partRepository.search(keyword.trim(), pageable);
     }
 
     /**
