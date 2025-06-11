@@ -3,66 +3,76 @@ package com.example.vaadindashboard.views;
 import com.vaadin.flow.component.applayout.AppLayout;
 import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.flow.component.html.H1;
-import com.vaadin.flow.component.tabs.Tab;
-import com.vaadin.flow.component.tabs.Tabs;
-import com.vaadin.flow.router.RouterLink;
+import com.vaadin.flow.component.html.Image;
+import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.component.sidenav.SideNav;
+import com.vaadin.flow.component.sidenav.SideNavItem;
+import com.vaadin.flow.theme.lumo.LumoUtility;
 
 public class MainLayout extends AppLayout {
     
     public MainLayout() {
         // Create the header
-        H1 title = new H1("Dashboard");
-        title.getStyle().set("font-size", "var(--lumo-font-size-l)")
-            .set("margin", "0");
-            
-        // Create the navigation tabs
-        Tabs tabs = new Tabs();
-        Tab dashboardTab = createTab("Dashboard");
-        Tab backordersTab = createTab("Backorders");
-        Tab ticketsTab = createTab("Tickets");
+        Image logo = new Image("icons/icon.png", "Auto Parts Logo");
+        logo.setHeight("40px");
         
-        tabs.add(dashboardTab, backordersTab, ticketsTab);
-        tabs.setOrientation(Tabs.Orientation.HORIZONTAL);
+        H1 title = new H1("Auto Parts Management");
+        title.getStyle()
+            .set("font-size", "var(--lumo-font-size-l)")
+            .set("margin", "0 0 0 var(--lumo-space-m)");
         
-        // Set the default selected tab
-        tabs.setSelectedTab(dashboardTab);
+        // Header with logo and title
+        HorizontalLayout header = new HorizontalLayout(
+            new DrawerToggle(),
+            logo,
+            title
+        );
+        header.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
+        header.setWidthFull();
+        header.addClassNames("header", LumoUtility.Padding.Horizontal.MEDIUM);
         
-        // Update the URL when a tab is selected
-        tabs.addSelectedChangeListener(event -> {
-            Tab selectedTab = event.getSelectedTab();
-            if (selectedTab != null) {
-                RouterLink link = (RouterLink) selectedTab.getChildren().findFirst().orElse(null);
-                if (link != null && link.getHref() != null) {
-                    getUI().ifPresent(ui -> ui.navigate(link.getHref()));
-                }
-            }
-        });
+        // Create navigation items
+        SideNav nav = createSideNav();
         
-        // Add components to the header
-        addToNavbar(new DrawerToggle(), title, tabs);
+        // Add components to the layout
+        addToNavbar(true, header);
+        addToDrawer(nav);
         
-        // Set the drawer to be always visible (like a sidebar)
+        // Configure the drawer
+        setPrimarySection(Section.DRAWER);
         setDrawerOpened(false);
     }
     
-    private Tab createTab(String viewName) {
-        RouterLink link = new RouterLink();
-        link.add(viewName);
+    private SideNav createSideNav() {
+        SideNav nav = new SideNav();
+        nav.setLabel("Main Menu");
         
-        // Set the route based on the view name
-        switch (viewName) {
-            case "Dashboard":
-                link.setRoute(DashboardView.class);
-                break;
-            case "Backorders":
-                link.setRoute(BackordersView.class);
-                break;
-            case "Tickets":
-                link.setRoute(TicketsView.class);
-                break;
-        }
+        // Dashboard
+        nav.addItem(new SideNavItem("Dashboard", DashboardView.class, VaadinIcon.DASHBOARD.create()));
         
-        link.setTabIndex(-1);
-        return new Tab(link);
+        // Parts Management
+        SideNavItem partsSection = new SideNavItem("Parts");
+        partsSection.setPrefixComponent(VaadinIcon.PACKAGE.create());
+        partsSection.addItem(new SideNavItem("Search Parts", "parts/search"));
+        partsSection.addItem(new SideNavItem("All Parts", "parts"));
+        partsSection.addItem(new SideNavItem("Manage Supersessions", "parts/supersessions"));
+        nav.addItem(partsSection);
+        
+        // Suppliers Management
+        SideNavItem suppliersSection = new SideNavItem("Suppliers");
+        suppliersSection.setPrefixComponent(VaadinIcon.STOCK.create());
+        suppliersSection.addItem(new SideNavItem("All Suppliers", "suppliers"));
+        suppliersSection.addItem(new SideNavItem("Supplier Parts", "supplier-parts"));
+        nav.addItem(suppliersSection);
+        
+        // Backorders
+        nav.addItem(new SideNavItem("Backorders", "backorders", VaadinIcon.CART.create()));
+        
+        // Tickets
+        nav.addItem(new SideNavItem("Tickets", "tickets", VaadinIcon.TICKET.create()));
+        
+        return nav;
     }
 }

@@ -89,12 +89,9 @@ public class PartSupersessionService {
     public PartSupersession create(PartSupersession partSupersession) {
         log.debug("Creating new part supersession: {}", partSupersession);
         
-        // Validate parts exist
-        Part part = partService.findById(partSupersession.getPart().getId())
-            .orElseThrow(() -> new ResourceNotFoundException("Part not found with id: " + partSupersession.getPart().getId()));
-        
-        Part supersededPart = partService.findById(partSupersession.getSupersededPart().getId())
-            .orElseThrow(() -> new ResourceNotFoundException("Superseded part not found with id: " + partSupersession.getSupersededPart().getId()));
+        // Get the parts using the part service
+        Part part = partService.findById(partSupersession.getPart().getId());
+        Part supersededPart = partService.findById(partSupersession.getSupersededPart().getId());
         
         // Check for circular references
         if (part.getId().equals(supersededPart.getId())) {

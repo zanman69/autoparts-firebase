@@ -14,12 +14,67 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
+import com.example.vaadindashboard.exception.ResourceAlreadyExistsException;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class PartService {
 
     private final PartRepository partRepository;
+    
+    /**
+     * Create a new part
+     */
+    public Part create(Part part) {
+        log.debug("Creating new part: {}", part);
+        
+        // Check if part number already exists
+        if (partRepository.existsByPartNumber(part.getPartNumber())) {
+            throw new ResourceAlreadyExistsException("Part with number " + part.getPartNumber() + " already exists");
+        }
+        
+        part.setActive(true);
+        return partRepository.save(part);
+    }
+    
+    /**
+     * Update an existing part
+     */
+    public Part update(Long id, Part partDetails) {
+        log.debug("Updating part with id {}: {}", id, partDetails);
+        
+        Part part = partRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Part not found with id: " + id));
+            
+        // Check if part number is being changed and if it already exists
+        if (!part.getPartNumber().equals(partDetails.getPartNumber()) && 
+            partRepository.existsByPartNumber(partDetails.getPartNumber())) {
+            throw new ResourceAlreadyExistsException("Part with number " + partDetails.getPartNumber() + " already exists");
+        }
+        
+        part.setPartNumber(partDetails.getPartNumber());
+        part.setName(partDetails.getName());
+        part.setDescription(partDetails.getDescription());
+        part.setPrice(partDetails.getPrice());
+        part.setQuantityInStock(partDetails.getQuantityInStock());
+        
+        return partRepository.save(part);
+    }
+    
+    /**
+     * Delete a part by ID
+     */
+    public void delete(Long id) {
+        log.debug("Deleting part with id: {}", id);
+        
+        Part part = partRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Part not found with id: " + id));
+            
+        part.setActive(false);
+        partRepository.save(part);
+    }
 
     /**
      * Find all parts with pagination
@@ -27,6 +82,14 @@ public class PartService {
     public Page<Part> findAll(Pageable pageable) {
         log.debug("Fetching all parts with pagination: {}", pageable);
         return partRepository.findAll(pageable);
+    }
+    
+    /**
+     * Find all parts without pagination
+     */
+    public List<Part> findAll() {
+        log.debug("Fetching all parts");
+        return partRepository.findAll();
     }
 
     /**
@@ -40,28 +103,30 @@ public class PartService {
     /**
      * Find part by ID
      */
-    public Optional<Part> findById(Long id) {
+    public Part findById(Long id) {
         log.debug("Fetching part with id: {}", id);
-        return partRepository.findById(id);
+        return partRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Part not found with id: " + id));
     }
 
+    /**
+     * Search parts with optional filter
+     */
+    public Page<Part> search(String filter, Pageable pageable) {
+        log.debug("Searching parts with filter: {}", filter);
+        if (filter == null || filter.isEmpty()) {
+            return partRepository.findAllActive(pageable);
+        }
+        String searchTerm = "%" + filter.toLowerCase() + "%";
+        return partRepository.search(searchTerm, pageable);
+    }
+    
     /**
      * Find part by part number
      */
     public Optional<Part> findByPartNumber(String partNumber) {
         log.debug("Fetching part with number: {}", partNumber);
         return partRepository.findByPartNumber(partNumber);
-    }
-
-    /**
-     * Search parts by keyword (searches in part number and description)
-     */
-    public Page<Part> search(String keyword, Pageable pageable) {
-        log.debug("Searching parts with keyword: {}", keyword);
-        if (keyword == null || keyword.trim().isEmpty()) {
-            return partRepository.findAll(pageable);
-        }
-        return partRepository.search(keyword.trim(), pageable);
     }
 
     /**
@@ -98,16 +163,16 @@ public class PartService {
     @Transactional
     public Part updateStockQuantity(Long partId, int quantityChange) {
         log.debug("Updating stock quantity for part id: {} by {}", partId, quantityChange);
+        
         Part part = partRepository.findById(partId)
             .orElseThrow(() -> new ResourceNotFoundException("Part not found with id: " + partId));
-        
-        int newQuantity = (part.getStockQuantity() != null ? part.getStockQuantity() : 0) + quantityChange;
+            
+        int newQuantity = part.getQuantityInStock() + quantityChange;
         if (newQuantity < 0) {
             throw new IllegalStateException("Insufficient stock for part: " + part.getPartNumber());
         }
         
-        part.setStockQuantity(newQuantity);
-        part.setUpdatedAt(java.time.LocalDateTime.now());
+        part.setQuantityInStock(newQuantity);
         return partRepository.save(part);
     }
 

@@ -73,8 +73,8 @@ public class SupplierPartService {
         Supplier supplier = supplierService.findById(supplierPart.getSupplier().getId())
             .orElseThrow(() -> new ResourceNotFoundException("Supplier not found with id: " + supplierPart.getSupplier().getId()));
         
-        Part part = partService.findById(supplierPart.getPart().getId())
-            .orElseThrow(() -> new ResourceNotFoundException("Part not found with id: " + supplierPart.getPart().getId()));
+        // Get the part using the part service
+        Part part = partService.findById(supplierPart.getPart().getId());
         
         // Check if relationship already exists
         if (supplierPartRepository.existsBySupplierAndPart(supplier, part)) {
