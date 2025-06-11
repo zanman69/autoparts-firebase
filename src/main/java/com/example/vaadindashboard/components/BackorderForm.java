@@ -9,6 +9,10 @@ import com.example.vaadindashboard.service.ProductService;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.ComponentEvent;
 import com.vaadin.flow.component.ComponentEventListener;
+import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -21,6 +25,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.NumberField;
+import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.binder.BeanValidationBinder;
 import com.vaadin.flow.data.binder.Binder;
@@ -29,6 +34,7 @@ import com.vaadin.flow.shared.Registration;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -47,7 +53,9 @@ public class BackorderForm extends FormLayout {
     private final TextField orderNumber = new TextField("Order #");
     private final ComboBox<Customer> customer = new ComboBox<>("Customer");
     private final DatePicker orderDate = new DatePicker("Order Date");
+    private final DatePicker expectedCompletionDate = new DatePicker("Expected Completion");
     private final ComboBox<OrderStatus> status = new ComboBox<>("Status");
+    private final TextArea notes = new TextArea("Notes");
     private final Grid<BackorderFormData.OrderItemDto> itemsGrid = new Grid<>();
     
     // Product search fields
@@ -60,7 +68,8 @@ public class BackorderForm extends FormLayout {
     // Mock product data
     private List<Product> mockProducts;
     
-
+    // Temporary map to store additional product info (in a real app, this would be in the Product entity)
+    private final Map<String, Map<String, String>> productAdditionalInfo;
     
     // Buttons
     private final Button save = new Button("Save");
@@ -76,6 +85,10 @@ public class BackorderForm extends FormLayout {
         this.mockProducts = new ArrayList<>();
         
         addClassName("backorder-form");
+        setResponsiveSteps(
+            new FormLayout.ResponsiveStep("0", 1),
+            new FormLayout.ResponsiveStep("600px", 2, FormLayout.ResponsiveStep.LabelsPosition.ASIDE)
+        );
         
         // Initialize mock products
         this.mockProducts.addAll(createMockProducts());
@@ -84,14 +97,38 @@ public class BackorderForm extends FormLayout {
         configureGrid();
         configureButtons();
         
-        // Add components to form
-        add(
+        // Create left side panel
+        VerticalLayout leftPanel = new VerticalLayout();
+        leftPanel.setPadding(false);
+        leftPanel.setSpacing(false);
+        leftPanel.setWidth("300px");
+        leftPanel.getStyle().set("margin-right", "1rem");
+        
+        // Create right side panel (items grid)
+        VerticalLayout rightPanel = new VerticalLayout();
+        rightPanel.setPadding(false);
+        rightPanel.setSpacing(false);
+        rightPanel.setFlexGrow(1, itemsGrid);
+        rightPanel.setWidthFull();
+        
+        // Add components to left panel
+        leftPanel.add(
             new H3("Backorder Details"),
             orderNumber,
             customer,
             orderDate,
+            expectedCompletionDate,
             status,
-            createItemsSection(),
+            notes
+        );
+        
+        // Create main layout
+        HorizontalLayout mainLayout = new HorizontalLayout(leftPanel, createItemsSection());
+        mainLayout.setWidthFull();
+        mainLayout.setFlexGrow(1, rightPanel);
+        
+        add(
+            mainLayout,
             createButtonsLayout()
         );
         
@@ -100,13 +137,41 @@ public class BackorderForm extends FormLayout {
     }
     
     private void configureForm() {
-        // Configure customer combo
+        // Configure customer combo with search functionality
         customer.setItemLabelGenerator(Customer::getFullName);
         customer.setItems(customerService.findAll());
+        customer.setAllowCustomValue(false);
+        customer.setClearButtonVisible(true);
+        customer.setPlaceholder("Search customer...");
+        customer.setWidthFull();
+        customer.addFocusListener(e -> {
+            if (customer.getDataProvider() == null) {
+                customer.setItems(customerService.findAll());
+            }
+        });
+        customer.addValueChangeListener(e -> {
+            if (e.getValue() == null) {
+                customer.setItems(customerService.findAll());
+            }
+        });
         
         // Configure status combo
         status.setItems(OrderStatus.values());
         status.setItemLabelGenerator(OrderStatus::name);
+        status.setWidthFull();
+        
+        // Configure dates
+        orderDate.setWidthFull();
+        expectedCompletionDate.setWidthFull();
+        expectedCompletionDate.setMin(LocalDate.now());
+        
+        // Configure notes
+        notes.setWidthFull();
+        notes.setMaxHeight("150px");
+        notes.setPlaceholder("Enter any additional notes here...");
+        
+        // Set field widths
+        orderNumber.setWidthFull();
         
         // Configure product search
         searchType.setItems("Internal PN", "Dover PN", "MPD PN", "Masterparts PN", "Product Name");
@@ -133,21 +198,76 @@ public class BackorderForm extends FormLayout {
     }
     
     private void configureGrid() {
-        itemsGrid.addColumn(item -> item.getProduct().getName()).setHeader("Product");
-        itemsGrid.addColumn(BackorderFormData.OrderItemDto::getQuantity).setHeader("Qty");
-        itemsGrid.addColumn(BackorderFormData.OrderItemDto::getUnitPrice).setHeader("Unit Price");
-        itemsGrid.addColumn(item -> item.getQuantity() * item.getUnitPrice())
-                .setHeader("Total");
+        // Configure grid to auto-resize columns based on content
+        itemsGrid.setAllRowsVisible(true);
         
+        // Product column with name and part number
         itemsGrid.addComponentColumn(item -> {
-            Button deleteBtn = new Button("Delete");
+            VerticalLayout layout = new VerticalLayout();
+            layout.setPadding(false);
+            layout.setSpacing(false);
+            
+            // Product name
+            Span name = new Span(item.getProduct().getName());
+            name.getStyle().set("font-weight", "500");
+            
+            // Part number
+            Span partNumber = new Span("PN: " + item.getProduct().getSku());
+            partNumber.getStyle()
+                .set("font-size", "var(--lumo-font-size-xs)")
+                .set("color", "var(--lumo-secondary-text-color)");
+            
+            layout.add(name, partNumber);
+            return layout;
+        })
+        .setHeader("Product")
+        .setFlexGrow(2);
+        
+        // Quantity column
+        itemsGrid.addColumn(BackorderFormData.OrderItemDto::getQuantity)
+                .setHeader("Qty")
+                .setFlexGrow(0)
+                .setWidth("80px");
+                
+        // Unit price column
+        itemsGrid.addColumn(item -> String.format("$%.2f", item.getUnitPrice()))
+                .setHeader("Unit Price")
+                .setFlexGrow(0)
+                .setWidth("120px");
+                
+        // Total column
+        itemsGrid.addColumn(item -> String.format("$%,.2f", item.getQuantity() * item.getUnitPrice()))
+                .setHeader("Total")
+                .setFlexGrow(0)
+                .setWidth("120px");
+                
+        // Delete button column
+        itemsGrid.addComponentColumn(item -> {
+            Button deleteBtn = new Button(VaadinIcon.TRASH.create());
             deleteBtn.addThemeVariants(ButtonVariant.LUMO_ERROR, ButtonVariant.LUMO_TERTIARY);
             deleteBtn.addClickListener(e -> {
                 backorderFormData.getItems().remove(item);
                 updateItemsGrid();
             });
             return deleteBtn;
-        });
+        })
+        .setFlexGrow(0)
+        .setWidth("80px");
+    }
+    
+    private void configureButtons() {
+        save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        delete.addThemeVariants(ButtonVariant.LUMO_ERROR);
+        close.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+        addItem.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        
+        save.addClickShortcut(Key.ENTER);
+        close.addClickShortcut(Key.ESCAPE);
+        
+        save.addClickListener(event -> validateAndSave());
+        delete.addClickListener(event -> fireEvent(new DeleteEvent(this, backorderFormData)));
+        close.addClickListener(event -> fireEvent(new CloseEvent(this)));
+        addItem.addClickListener(event -> addItemToOrder());
     }
     
     private Component createItemsSection() {
@@ -210,24 +330,8 @@ public class BackorderForm extends FormLayout {
             itemsGrid,
             addItemLayout
         );
-        layout.setSpacing(false);
         
         return layout;
-    }
-    
-    private void configureButtons() {
-        save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        delete.addThemeVariants(ButtonVariant.LUMO_ERROR);
-        close.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
-        addItem.addThemeVariants(ButtonVariant.LUMO_SUCCESS);
-        
-        save.addClickShortcut(Key.ENTER);
-        close.addClickShortcut(Key.ESCAPE);
-        
-        save.addClickListener(event -> validateAndSave());
-        delete.addClickListener(event -> fireEvent(new DeleteEvent(this, backorderFormData)));
-        close.addClickListener(event -> fireEvent(new CloseEvent(this)));
-        addItem.addClickListener(event -> addItemToOrder());
     }
     
     private void addItemToOrder() {
@@ -238,7 +342,7 @@ public class BackorderForm extends FormLayout {
             BackorderFormData.OrderItemDto item = new BackorderFormData.OrderItemDto();
             item.setProduct(product);
             item.setQuantity(qty);
-            item.setUnitPrice(unitPrice.getValue());
+            item.setUnitPrice(unitPrice.getValue() != null ? unitPrice.getValue().doubleValue() : 0.0);
             
             backorderFormData.getItems().add(item);
             updateItemsGrid();
@@ -254,9 +358,6 @@ public class BackorderForm extends FormLayout {
     private void updateItemsGrid() {
         itemsGrid.setItems(backorderFormData.getItems());
     }
-    
-    // Temporary map to store additional product info (in a real app, this would be in the Product entity)
-    private final Map<String, Map<String, String>> productAdditionalInfo;
     
     private void searchProducts(String searchTerm) {
         if (searchTerm == null || searchTerm.trim().isEmpty()) {
@@ -361,6 +462,22 @@ public class BackorderForm extends FormLayout {
         return product;
     }
     
+    private Component createButtonsLayout() {
+        HorizontalLayout buttonLayout = new HorizontalLayout(save, delete, close);
+        buttonLayout.setSpacing(true);
+        buttonLayout.setJustifyContentMode(FlexComponent.JustifyContentMode.END);
+        buttonLayout.setWidthFull();
+        
+        // Create a container div to prevent the layout from expanding
+        Div buttonContainer = new Div(buttonLayout);
+        buttonContainer.setWidth("auto");
+        buttonContainer.getStyle()
+            .set("margin-left", "auto")
+            .set("margin-right", "0");
+            
+        return buttonContainer;
+    }
+    
     private void validateAndSave() {
         try {
             binder.writeBean(backorderFormData);
@@ -412,22 +529,5 @@ public class BackorderForm extends FormLayout {
     public <T extends ComponentEvent<?>> Registration addListener(Class<T> eventType,
             ComponentEventListener<T> listener) {
         return getEventBus().addListener(eventType, listener);
-    }
-    
-    private Component createButtonsLayout() {
-        save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        delete.addThemeVariants(ButtonVariant.LUMO_ERROR);
-        close.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
-
-        save.addClickShortcut(Key.ENTER);
-        close.addClickShortcut(Key.ESCAPE);
-
-        save.addClickListener(event -> validateAndSave());
-        delete.addClickListener(event -> fireEvent(new DeleteEvent(this, backorderFormData)));
-        close.addClickListener(event -> fireEvent(new CloseEvent(this)));
-
-        binder.addStatusChangeListener(e -> save.setEnabled(binder.isValid()));
-        
-        return new HorizontalLayout(save, delete, close);
     }
 }

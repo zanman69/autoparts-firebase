@@ -177,8 +177,8 @@ public class BackordersView extends VerticalLayout {
     private void configureForm() {
         backorderForm = new BackorderForm(customerService, productService);
         formDialog = new Dialog(backorderForm);
-        formDialog.setWidth("1000px");
-        formDialog.setMaxWidth("90vw");
+        formDialog.setWidth("1200px");
+        formDialog.setMaxWidth("95vw");
         formDialog.setModal(true);
         formDialog.setCloseOnEsc(false);
         formDialog.setCloseOnOutsideClick(false);

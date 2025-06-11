@@ -15,7 +15,9 @@ public class BackorderFormData {
     private String orderNumber;
     private Customer customer;
     private LocalDate orderDate;
+    private LocalDate expectedCompletionDate;
     private OrderStatus status;
+    private String notes;
     private List<OrderItemDto> items = new ArrayList<>();
     
     @Data
