@@ -5,7 +5,6 @@ import com.example.vaadindashboard.dto.BackorderFormData;
 import com.example.vaadindashboard.model.Backorder;
 import com.example.vaadindashboard.model.BackorderItem;
 import com.example.vaadindashboard.model.OrderStatus;
-import com.example.vaadindashboard.service.BackorderService;
 import com.example.vaadindashboard.service.CustomerService;
 import com.example.vaadindashboard.service.ProductService;
 import com.vaadin.flow.component.Component;
@@ -33,14 +32,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+
 
 @PageTitle("Backorders | Dashboard")
 @Route(value = "backorders", layout = MainLayout.class)
 public class BackordersView extends VerticalLayout {
 
-    private final BackorderService backorderService;
+    // In-memory storage for backorders
+    private static final List<Backorder> inMemoryBackorders = new ArrayList<>();
+    
     private final CustomerService customerService;
     private final ProductService productService;
 
@@ -53,10 +55,7 @@ public class BackordersView extends VerticalLayout {
     private BackorderForm backorderForm;
 
     @Autowired
-    public BackordersView(BackorderService backorderService,
-                         CustomerService customerService,
-                         ProductService productService) {
-        this.backorderService = backorderService;
+    public BackordersView(CustomerService customerService, ProductService productService) {
         this.customerService = customerService;
         this.productService = productService;
 
@@ -154,11 +153,10 @@ public class BackordersView extends VerticalLayout {
     }
     
     private void updateList() {
-        List<Backorder> backorders = backorderService.findAll();
         String searchTerm = searchField.getValue();
         String status = statusFilter.getValue();
         
-        List<Backorder> filteredBackorders = backorders.stream()
+        List<Backorder> filteredBackorders = inMemoryBackorders.stream()
             .filter(backorder -> 
                 (searchTerm == null || searchTerm.isEmpty() || 
                  (backorder.getOrderNumber() != null && 
@@ -222,27 +220,32 @@ public class BackordersView extends VerticalLayout {
     }
     
     private void saveBackorder(BackorderForm.SaveEvent event) {
-        if (event == null) return;
-        
         BackorderFormData formData = event.getBackorderFormData();
-        if (formData == null) return;
+        Backorder backorder = convertToEntity(formData);
         
-        try {
-            Backorder backorder = convertToEntity(formData);
-            backorderService.save(backorder);
-            
-            Notification.show("Backorder saved successfully");
-            formDialog.close();
-            updateList();
-        } catch (Exception e) {
-            Notification.show("Error saving backorder: " + e.getMessage(), 5000, 
-                Notification.Position.MIDDLE);
+        // If it's a new backorder (no ID), add it to the in-memory list
+        if (backorder.getId() == null) {
+            // Generate a simple ID for the in-memory backorder
+            backorder.setId((long) (inMemoryBackorders.size() + 1));
+            // Set the status from the form data
+            backorder.setStatus(formData.getStatus());
+            inMemoryBackorders.add(backorder);
+        } else {
+            // Update existing backorder
+            inMemoryBackorders.removeIf(b -> b.getId().equals(backorder.getId()));
+            // Update the status from the form data
+            backorder.setStatus(formData.getStatus());
+            inMemoryBackorders.add(backorder);
         }
+        
+        updateList();
+        formDialog.close();
+        Notification.show("Backorder saved successfully");
     }
     
     private Backorder convertToEntity(BackorderFormData formData) {
         Backorder backorder = formData.getId() != null ? 
-            backorderService.findById(formData.getId()).orElse(new Backorder()) : 
+            inMemoryBackorders.stream().filter(b -> b.getId().equals(formData.getId())).findFirst().orElse(new Backorder()) : 
             new Backorder();
             
         backorder.setOrderNumber(formData.getOrderNumber());
@@ -254,12 +257,11 @@ public class BackordersView extends VerticalLayout {
     }
     
     private void deleteBackorderFromForm(BackorderForm.DeleteEvent event) {
-        if (event != null && event.getBackorderFormData() != null && event.getBackorderFormData().getId() != null) {
-            Optional<Backorder> backorderOpt = backorderService.findById(event.getBackorderFormData().getId());
-            if (backorderOpt.isPresent()) {
-                confirmAndDeleteBackorder(backorderOpt.get());
-            }
-        }
+        Backorder backorder = convertToEntity(event.getBackorderFormData());
+        inMemoryBackorders.removeIf(b -> b.getId().equals(backorder.getId()));
+        updateList();
+        formDialog.close();
+        Notification.show("Backorder removed from memory. Total backorders: " + inMemoryBackorders.size());
     }
     
     private void confirmAndDeleteBackorder(Backorder backorder) {
@@ -271,15 +273,10 @@ public class BackordersView extends VerticalLayout {
         dialog.setConfirmButtonTheme("error primary");
         
         dialog.addConfirmListener(e -> {
-            try {
-                backorderService.deleteById(backorder.getId());
-                updateList();
-                formDialog.close();
-                Notification.show("Backorder deleted successfully");
-            } catch (Exception ex) {
-                Notification.show("Error deleting backorder: " + ex.getMessage(), 5000, 
-                    Notification.Position.MIDDLE);
-            }
+            inMemoryBackorders.removeIf(b -> b.getId().equals(backorder.getId()));
+            updateList();
+            formDialog.close();
+            Notification.show("Backorder removed from memory. Total backorders: " + inMemoryBackorders.size());
         });
         
         dialog.open();

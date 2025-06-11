@@ -86,6 +86,9 @@ public class BackorderForm extends FormLayout {
         this.productAdditionalInfo = new HashMap<>();
         this.mockProducts = new ArrayList<>();
         
+        // Initialize the backorder form data
+        this.backorderFormData = new BackorderFormData();
+        
         addClassName("backorder-form");
         setResponsiveSteps(
             new FormLayout.ResponsiveStep("0", 1),
@@ -98,6 +101,9 @@ public class BackorderForm extends FormLayout {
         configureForm();
         configureGrid();
         configureButtons();
+        
+        // Initialize form data with default values
+        initFormData();
         
         // Create left side panel
         VerticalLayout leftPanel = new VerticalLayout();
@@ -138,6 +144,15 @@ public class BackorderForm extends FormLayout {
         binder.bindInstanceFields(this);
     }
     
+    private void initFormData() {
+        // Set default values for the form
+        backorderFormData.setOrderDate(LocalDate.now());
+        backorderFormData.setStatus(OrderStatus.PENDING);
+        
+        // Set the form data to the binder
+        binder.readBean(backorderFormData);
+    }
+    
     private void configureForm() {
         // Create a mock customer
         Customer francois = new Customer();
@@ -146,6 +161,9 @@ public class BackorderForm extends FormLayout {
         francois.setLastName("User");
         francois.setEmail("francois@example.com");
         francois.setPhone("+27123456789");
+        
+        // Set the customer in the form data
+        backorderFormData.setCustomer(francois);
         
         // Configure customer combo with search functionality
         customer.setItemLabelGenerator(Customer::getFullName);
@@ -157,8 +175,8 @@ public class BackorderForm extends FormLayout {
         
         // Add search functionality
         customer.addValueChangeListener(e -> {
-            if (e.getValue() == null) {
-                customer.setItems(francois);
+            if (e.getValue() != null) {
+                backorderFormData.setCustomer(e.getValue());
             }
         });
         
@@ -527,17 +545,23 @@ public class BackorderForm extends FormLayout {
                 backorderFormData.setOrderNumber("BO-" + System.currentTimeMillis());
             }
             
-            // Save the backorder
-            binder.writeBean(backorderFormData);
-            fireEvent(new SaveEvent(this, backorderFormData));
+            // Ensure status is set
+            if (backorderFormData.getStatus() == null) {
+                backorderFormData.setStatus(OrderStatus.PENDING);
+            }
             
-            // Show success message
-            Notification.show("Backorder saved successfully!");
+            // Write the form data back to the bean
+            try {
+                binder.writeBean(backorderFormData);
+                
+                // Fire the save event - the BackordersView will handle the actual saving
+                fireEvent(new SaveEvent(this, backorderFormData));
+                
+            } catch (ValidationException e) {
+                Notification.show("Validation error: " + e.getMessage());
+                e.printStackTrace();
+            }
             
-        } catch (ValidationException e) {
-            // Handle validation errors
-            Notification.show("Validation error: " + e.getMessage());
-            e.printStackTrace();
         } catch (Exception e) {
             // Handle other errors
             Notification.show("Error saving backorder: " + e.getMessage());
