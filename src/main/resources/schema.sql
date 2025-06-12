@@ -1,11 +1,27 @@
 -- Create database if not exists
-CREATE DATABASE IF NOT EXISTS local;
+CREATE DATABASE IF NOT EXISTS local
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
 
 -- Use the database
 USE local;
 
+-- Drop existing foreign key constraints to avoid conflicts
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- Drop tables in reverse order of dependencies
+DROP TABLE IF EXISTS supplier_parts;
+DROP TABLE IF EXISTS suppliers;
+DROP TABLE IF EXISTS backorder_items;
+DROP TABLE IF EXISTS part_supersessions;
+DROP TABLE IF EXISTS backorders;
+DROP TABLE IF EXISTS parts;
+
+-- Re-enable foreign key checks
+SET FOREIGN_KEY_CHECKS = 1;
+
 -- Create parts table
-CREATE TABLE IF NOT EXISTS parts (
+CREATE TABLE parts (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     part_number VARCHAR(50) NOT NULL,
     name VARCHAR(100) NOT NULL,
@@ -20,7 +36,7 @@ CREATE TABLE IF NOT EXISTS parts (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Create backorders table
-CREATE TABLE IF NOT EXISTS backorders (
+CREATE TABLE backorders (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     order_number VARCHAR(50) NOT NULL,
     order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -34,7 +50,7 @@ CREATE TABLE IF NOT EXISTS backorders (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Create part_supersessions table
-CREATE TABLE IF NOT EXISTS part_supersessions (
+CREATE TABLE part_supersessions (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     part_id BIGINT NOT NULL,
     superseded_part_id BIGINT NOT NULL,
@@ -48,7 +64,7 @@ CREATE TABLE IF NOT EXISTS part_supersessions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Create suppliers table
-CREATE TABLE IF NOT EXISTS suppliers (
+CREATE TABLE suppliers (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     contact_person VARCHAR(100),
@@ -68,7 +84,7 @@ CREATE TABLE IF NOT EXISTS suppliers (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Create supplier_parts table
-CREATE TABLE IF NOT EXISTS supplier_parts (
+CREATE TABLE supplier_parts (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     supplier_id BIGINT NOT NULL,
     part_id BIGINT NOT NULL,
@@ -88,7 +104,7 @@ CREATE TABLE IF NOT EXISTS supplier_parts (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Create backorder_items table with correct column types
-CREATE TABLE IF NOT EXISTS backorder_items (
+CREATE TABLE backorder_items (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     backorder_id BIGINT NOT NULL,
     product_id BIGINT NOT NULL,
