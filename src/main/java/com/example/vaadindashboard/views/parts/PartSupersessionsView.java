@@ -74,23 +74,91 @@ public class PartSupersessionsView extends VerticalLayout {
         
         currentPartSelect = new Select<>();
         currentPartSelect.setLabel("Current Part");
-        currentPartSelect.setItemLabelGenerator(Part::getPartNumber);
+        currentPartSelect.setItemLabelGenerator(part -> part.getPartNumber() + " - " + part.getName());
+        currentPartSelect.setRequiredIndicatorVisible(true);
         
         supersededPartSelect = new Select<>();
         supersededPartSelect.setLabel("Superseded Part");
-        supersededPartSelect.setItemLabelGenerator(Part::getPartNumber);
+        supersededPartSelect.setItemLabelGenerator(part -> part.getPartNumber() + " - " + part.getName());
+        supersededPartSelect.setRequiredIndicatorVisible(true);
+        
+        // Update available parts when current part changes
+        currentPartSelect.addValueChangeListener(e -> {
+            if (e.getValue() != null) {
+                // Filter out the currently selected part from superseded parts
+                supersededPartSelect.setItems(partService.findAll().stream()
+                    .filter(part -> !part.getId().equals(e.getValue().getId()))
+                    .toList());
+            } else {
+                supersededPartSetItems();
+            }
+        });
+        
+        // Update available parts when superseded part changes
+        supersededPartSelect.addValueChangeListener(e -> {
+            if (e.getValue() != null) {
+                // Filter out the currently selected superseded part from current parts
+                currentPartSelect.setItems(partService.findAll().stream()
+                    .filter(part -> !part.getId().equals(e.getValue().getId()))
+                    .toList());
+            } else {
+                currentPartSetItems();
+            }
+        });
         
         currentPartSetItems();
         supersededPartSetItems();
         
         TextField reasonField = new TextField("Reason");
+        reasonField.setRequired(true);
+        reasonField.setErrorMessage("Please enter a reason");
         
         Button saveButton = new Button("Save", e -> {
+            // Clear previous validation
+            currentPartSelect.setInvalid(false);
+            supersededPartSelect.setInvalid(false);
+            reasonField.setInvalid(false);
+            
+            boolean isValid = true;
+            
+            // Validate fields
+            if (currentPartSelect.getValue() == null) {
+                currentPartSelect.setErrorMessage("Please select a current part");
+                currentPartSelect.setInvalid(true);
+                isValid = false;
+            }
+            
+            if (supersededPartSelect.getValue() == null) {
+                supersededPartSelect.setErrorMessage("Please select a superseded part");
+                supersededPartSelect.setInvalid(true);
+                isValid = false;
+            }
+            
+            if (reasonField.getValue() == null || reasonField.getValue().isBlank()) {
+                reasonField.setErrorMessage("Please enter a reason");
+                reasonField.setInvalid(true);
+                isValid = false;
+            }
+            
+            // Additional validation for same part selected
+            if (currentPartSelect.getValue() != null && supersededPartSelect.getValue() != null &&
+                currentPartSelect.getValue().getId().equals(supersededPartSelect.getValue().getId())) {
+                currentPartSelect.setErrorMessage("A part cannot supersede itself");
+                supersededPartSelect.setErrorMessage("A part cannot supersede itself");
+                currentPartSelect.setInvalid(true);
+                supersededPartSelect.setInvalid(true);
+                isValid = false;
+            }
+            
+            if (!isValid) {
+                return;
+            }
+            
             Part currentPart = currentPartSelect.getValue();
             Part supersededPart = supersededPartSelect.getValue();
             String reason = reasonField.getValue();
             
-            if (currentPart != null && supersededPart != null && !reason.isBlank()) {
+            try {
                 PartSupersession supersession = new PartSupersession();
                 supersession.setPart(currentPart);
                 supersession.setSupersededPart(supersededPart);
@@ -100,6 +168,20 @@ public class PartSupersessionsView extends VerticalLayout {
                 supersessionService.create(supersession);
                 updateList();
                 dialog.close();
+            } catch (IllegalArgumentException ex) {
+                // Handle the case where a part tries to supersede itself (should be caught by client-side validation)
+                if (ex.getMessage().contains("cannot supersede itself")) {
+                    currentPartSelect.setErrorMessage("A part cannot supersede itself");
+                    supersededPartSelect.setErrorMessage("A part cannot supersede itself");
+                    currentPartSelect.setInvalid(true);
+                    supersededPartSelect.setInvalid(true);
+                } else {
+                    // For other validation errors from the service
+                    currentPartSelect.setErrorMessage(ex.getMessage());
+                    supersededPartSelect.setErrorMessage(ex.getMessage());
+                    currentPartSelect.setInvalid(true);
+                    supersededPartSelect.setInvalid(true);
+                }
             }
         });
         
