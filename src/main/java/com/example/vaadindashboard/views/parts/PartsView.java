@@ -10,6 +10,7 @@ import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
@@ -20,8 +21,11 @@ import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.theme.lumo.LumoUtility;
-import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.icon.Icon;
+import com.example.vaadindashboard.util.ExcelHelper;
 import org.springframework.data.domain.Pageable;
+import java.io.InputStream;
+import java.util.List;
 import java.util.Objects;
 
 @PageTitle("Parts | Auto Parts Management")
@@ -32,10 +36,27 @@ public class PartsView extends VerticalLayout {
     private final Grid<Part> grid = new Grid<>(Part.class);
     private final TextField filterText = new TextField();
     private final PartEditorDialog editorDialog;
+    private final ExcelUploader excelUploader;
     
     public PartsView(PartService partService) {
         this.partService = partService;
         this.editorDialog = new PartEditorDialog(new Part(), true);
+        
+        // Initialize Excel uploader
+        this.excelUploader = new ExcelUploader(inputStream -> {
+            try (inputStream) {
+                List<Part> parts = ExcelHelper.excelToParts(inputStream);
+                partService.saveAll(parts);
+                updateList();
+                Notification.show("Successfully imported " + parts.size() + " parts", 3000, 
+                    Notification.Position.TOP_END)
+                    .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+            } catch (Exception e) {
+                Notification.show("Error importing parts: " + e.getMessage(), 5000, 
+                    Notification.Position.TOP_END)
+                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+            }
+        });
         
         addClassName("parts-view");
         setSizeFull();
@@ -72,28 +93,50 @@ public class PartsView extends VerticalLayout {
             deleteButton.addClickListener(e -> deletePart(part));
             return deleteButton;
         }).setHeader("");
-        
+
         grid.getColumns().forEach(col -> col.setAutoWidth(true));
     }
-    
+
     private Component getToolbar() {
-        filterText.setPlaceholder("Filter by part number or name...");
+        filterText.setPlaceholder("Filter by name or part number...");
         filterText.setClearButtonVisible(true);
         filterText.setValueChangeMode(ValueChangeMode.LAZY);
         filterText.addValueChangeListener(e -> updateList());
-        
-        Button addPartButton = new Button("Add Part", VaadinIcon.PLUS.create());
-        addPartButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        addPartButton.addClickListener(e -> addPart());
-        
-        HorizontalLayout toolbar = new HorizontalLayout(filterText, addPartButton);
+
+        Button addButton = new Button("Add Part");
+        addButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        addButton.addClickListener(click -> addPart());
+
+        Button importButton = new Button("Import Excel", new Icon(VaadinIcon.UPLOAD));
+        importButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+        importButton.addClickListener(click -> showImportDialog());
+
+        var toolbar = new HorizontalLayout(filterText);
         toolbar.setWidthFull();
         toolbar.setJustifyContentMode(FlexComponent.JustifyContentMode.BETWEEN);
-        toolbar.setAlignItems(FlexComponent.Alignment.CENTER);
-        toolbar.addClassName("toolbar");
+        toolbar.addClassNames("py-0", "px-m");
+
+        var buttonLayout = new HorizontalLayout(importButton, addButton);
+        buttonLayout.setSpacing(true);
+
+        toolbar.add(buttonLayout);
+
         return toolbar;
     }
-    
+
+    private void showImportDialog() {
+        Dialog dialog = new Dialog();
+        dialog.setHeaderTitle("Import Parts from Excel");
+
+        dialog.add(excelUploader);
+
+        Button cancelButton = new Button("Close", e -> dialog.close());
+        dialog.getFooter().add(cancelButton);
+
+        dialog.setWidth("600px");
+        dialog.open();
+    }
+
     private Component getContent() {
         HorizontalLayout content = new HorizontalLayout(grid);
         content.setFlexGrow(2, grid);

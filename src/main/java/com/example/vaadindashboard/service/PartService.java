@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -90,6 +92,42 @@ public class PartService {
     public List<Part> findAll() {
         log.debug("Fetching all parts");
         return partRepository.findAll();
+    }
+    
+    /**
+     * Save all parts in batch, updating existing parts with matching part numbers
+     */
+    @Transactional
+    public List<Part> saveAll(List<Part> parts) {
+        log.debug("Saving {} parts in batch with duplicate handling", parts.size());
+        List<Part> savedParts = new ArrayList<>();
+        
+        for (Part part : parts) {
+            // Try to find an existing part with the same part number
+            partRepository.findByPartNumber(part.getPartNumber())
+                .ifPresentOrElse(
+                    // If part exists, update its fields
+                    existingPart -> {
+                        existingPart.setName(part.getName());
+                        existingPart.setDescription(part.getDescription());
+                        existingPart.setCategory(part.getCategory());
+                        existingPart.setPrice(part.getPrice());
+                        existingPart.setQuantityInStock(part.getQuantityInStock());
+                        existingPart.setActive(part.isActive());
+                        existingPart.setUpdatedAt(LocalDateTime.now());
+                        savedParts.add(partRepository.save(existingPart));
+                        log.debug("Updated existing part: {}", part.getPartNumber());
+                    },
+                    // If part doesn't exist, save as new
+                    () -> {
+                        part.setCreatedAt(LocalDateTime.now());
+                        savedParts.add(partRepository.save(part));
+                        log.debug("Created new part: {}", part.getPartNumber());
+                    }
+                );
+        }
+        
+        return savedParts;
     }
 
     /**

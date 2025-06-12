@@ -15,7 +15,10 @@
             "name": "VaadinDashboardApplication",
             "request": "launch",
             "mainClass": "com.example.vaadindashboard.VaadinDashboardApplication",
-            "projectName": "vaadin-dashboard"
+            "projectName": "vaadin-dashboard",
+            "preLaunchTask": "Maven Clean Install"
         }
-    ]
+    ],
+    "compounds": [],
+    "inputs": []
 }
