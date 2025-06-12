@@ -13,7 +13,12 @@ public interface ProductService {
     Optional<Product> findById(Long id);
     Product save(Product product);
     void deleteById(Long id);
-    boolean existsBySku(String sku);
-    List<Product> search(String searchTerm);
+    boolean existsByPartNumber(String partNumber);
+    List<Product> search(String searchType, String searchTerm);
     List<Product> findLowStockItems(int threshold);
+    List<Product> searchByPartNumber(String partNumber);
+    List<Product> searchByDoverPn(String doverPn);
+    List<Product> searchByMpdPn(String mpdPn);
+    List<Product> searchByMasterpartsPn(String masterpartsPn);
+    List<Product> searchByProductName(String productName);
 }

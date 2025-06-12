@@ -51,20 +51,60 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean existsBySku(String sku) {
-        return productRepository.existsBySku(sku);
+    public boolean existsByPartNumber(String partNumber) {
+        return productRepository.existsByPartNumber(partNumber);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Product> search(String searchTerm) {
-        return productRepository.findByNameContainingIgnoreCaseOrSkuContainingIgnoreCase(
-            searchTerm, searchTerm);
+    public List<Product> search(String searchType, String searchTerm) {
+        if (searchTerm == null || searchTerm.trim().isEmpty()) {
+            return List.of();
+        }
+        
+        return switch (searchType) {
+            case "Internal PN" -> searchByPartNumber(searchTerm);
+            case "Dover PN" -> searchByDoverPn(searchTerm);
+            case "MPD PN" -> searchByMpdPn(searchTerm);
+            case "Masterparts PN" -> searchByMasterpartsPn(searchTerm);
+            case "Product Name" -> searchByProductName(searchTerm);
+            default -> productRepository.searchProducts(searchTerm);
+        };
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Product> searchByPartNumber(String partNumber) {
+        return productRepository.findByPartNumberContainingIgnoreCase(partNumber);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Product> searchByDoverPn(String doverPn) {
+        return productRepository.findByDoverPnContainingIgnoreCase(doverPn);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Product> searchByMpdPn(String mpdPn) {
+        return productRepository.findByMpdPnContainingIgnoreCase(mpdPn);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Product> searchByMasterpartsPn(String masterpartsPn) {
+        return productRepository.findByMasterpartsPnContainingIgnoreCase(masterpartsPn);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Product> searchByProductName(String productName) {
+        return productRepository.findByProductNameContainingIgnoreCase(productName);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Product> findLowStockItems(int threshold) {
-        return productRepository.findByStockQuantityLessThan(threshold);
+        return productRepository.findByQtyInStockLessThan(threshold);
     }
 }

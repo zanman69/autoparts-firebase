@@ -34,13 +34,9 @@ import com.vaadin.flow.data.binder.ValidationException;
 import com.vaadin.flow.shared.Registration;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class BackorderForm extends FormLayout {
@@ -68,11 +64,8 @@ public class BackorderForm extends FormLayout {
     private final IntegerField quantity = new IntegerField("Quantity");
     private final NumberField unitPrice = new NumberField("Unit Price");
     
-    // Mock product data
-    private List<Product> mockProducts;
-    
-    // Temporary map to store additional product info (in a real app, this would be in the Product entity)
-    private final Map<String, Map<String, String>> productAdditionalInfo;
+    // Product list for search results
+    private List<Product> searchResults = new ArrayList<>();
     
     // Buttons
     private final Button save = new Button("Save");
@@ -84,9 +77,6 @@ public class BackorderForm extends FormLayout {
     public BackorderForm(CustomerService customerService, ProductService productService) {
         this.customerService = customerService;
         this.productService = productService;
-        this.productAdditionalInfo = new HashMap<>();
-        this.mockProducts = new ArrayList<>();
-        
         // Initialize the backorder form data
         this.backorderFormData = new BackorderFormData();
         
@@ -95,9 +85,6 @@ public class BackorderForm extends FormLayout {
             new FormLayout.ResponsiveStep("0", 1),
             new FormLayout.ResponsiveStep("600px", 2, FormLayout.ResponsiveStep.LabelsPosition.ASIDE)
         );
-        
-        // Initialize mock products
-        this.mockProducts.addAll(createMockProducts());
         
         configureForm();
         configureGrid();
@@ -236,12 +223,25 @@ public class BackorderForm extends FormLayout {
         productSearch.addValueChangeListener(e -> searchProducts(e.getValue()));
         
         // Configure product select
-        productSelect.setItemLabelGenerator(p -> String.format("%s - %s", p.getSku(), p.getName()));
-        productSelect.setItems(mockProducts);
+        productSelect.setItemLabelGenerator(p -> {
+            String searchTypeValue = searchType.getValue();
+            String partNumber = p.getDisplayPartNumber(searchTypeValue);
+            return String.format("%s - %s", partNumber, p.getProductName());
+        });
+        
+        productSelect.setItems(searchResults);
         productSelect.addValueChangeListener(e -> {
             if (e.getValue() != null) {
-                unitPrice.setValue(e.getValue().getPrice().doubleValue());
+                unitPrice.setValue(e.getValue().getUnitPrice().doubleValue());
                 quantity.setValue(1);
+            }
+        });
+        
+        // Update search when search type changes
+        searchType.addValueChangeListener(e -> {
+            String searchTerm = productSearch.getValue();
+            if (searchTerm != null && !searchTerm.trim().isEmpty()) {
+                searchProducts(searchTerm);
             }
         });
         
@@ -261,16 +261,18 @@ public class BackorderForm extends FormLayout {
             layout.setSpacing(false);
             
             // Product name
-            Span name = new Span(item.getProduct().getName());
+            Span name = new Span(item.getProduct().getProductName());
             name.getStyle().set("font-weight", "500");
             
-            // Part number
-            Span partNumber = new Span("PN: " + item.getProduct().getSku());
-            partNumber.getStyle()
+            // Part number - use the display part number based on the search type
+            String searchTypeValue = searchType.getValue();
+            String partNumber = item.getProduct().getDisplayPartNumber(searchTypeValue);
+            Span partNumberSpan = new Span("PN: " + partNumber);
+            partNumberSpan.getStyle()
                 .set("font-size", "var(--lumo-font-size-xs)")
                 .set("color", "var(--lumo-secondary-text-color)");
             
-            layout.add(name, partNumber);
+            layout.add(name, partNumberSpan);
             return layout;
         })
         .setHeader("Product")
@@ -414,106 +416,42 @@ public class BackorderForm extends FormLayout {
     
     private void searchProducts(String searchTerm) {
         if (searchTerm == null || searchTerm.trim().isEmpty()) {
-            productSelect.setItems(mockProducts);
+            searchResults.clear();
+            productSelect.setItems(searchResults);
             return;
         }
         
         String searchTypeValue = searchType.getValue();
-        String searchLower = searchTerm.trim().toLowerCase();
         
-        List<Product> filteredProducts = mockProducts.stream()
-            .filter(product -> {
-                if (searchLower.isEmpty()) return true;
-                
-                Map<String, String> info = productAdditionalInfo.getOrDefault(product.getSku(), new HashMap<>());
-                
-                switch (searchTypeValue) {
-                    case "Internal PN":
-                        return product.getSku() != null && 
-                               product.getSku().toLowerCase().contains(searchLower);
-                    case "Dover PN":
-                        String doverPN = info.get("doverPN");
-                        return doverPN != null && doverPN.toLowerCase().contains(searchLower);
-                    case "MPD PN":
-                        String mpdPN = info.get("mpdPN");
-                        return mpdPN != null && mpdPN.toLowerCase().contains(searchLower);
-                    case "Masterparts PN":
-                        String masterpartsPN = info.get("masterpartsPN");
-                        return masterpartsPN != null && masterpartsPN.toLowerCase().contains(searchLower);
-                    case "Product Name":
-                        return product.getName() != null && 
-                               product.getName().toLowerCase().contains(searchLower);
-                    default:
-                        return false;
-                }
-            })
-            .collect(Collectors.toList());
-            
-        productSelect.setItems(filteredProducts);
-    }
-    
-    private List<Product> createMockProducts() {
-        List<Product> products = new ArrayList<>();
-        
-        // Brake Disc
-        Map<String, String> brakeDiscInfo = new HashMap<>();
-        brakeDiscInfo.put("doverPN", "DVR-12345");
-        brakeDiscInfo.put("mpdPN", "MPD-BD2023");
-        brakeDiscInfo.put("masterpartsPN", "MP-87654");
-        products.add(createMockProduct("BRAKE-001", "Front Brake Disc", "BOSCH-BD123", 
-            "High-performance brake disc for various models", 89.99, 10, brakeDiscInfo));
-        
-        // Engine Oil
-        Map<String, String> oilInfo = new HashMap<>();
-        oilInfo.put("doverPN", "DVR-54321");
-        oilInfo.put("mpdPN", "MPD-5W30SYN");
-        oilInfo.put("masterpartsPN", "MP-76543");
-        products.add(createMockProduct("OIL-501", "Synthetic Engine Oil 5W-30", "MOBIL-1234", 
-            "Fully synthetic engine oil for all-weather performance", 34.99, 25, oilInfo));
-        
-        // Oil Filter
-        Map<String, String> filterInfo = new HashMap<>();
-        filterInfo.put("doverPN", "DVR-98765");
-        filterInfo.put("mpdPN", "MPD-OF100");
-        filterInfo.put("masterpartsPN", "MP-98765");
-        products.add(createMockProduct("FILT-201", "Oil Filter", "BOSCH-OF123", 
-            "Premium oil filter with high dirt-holding capacity", 12.99, 30, filterInfo));
-        
-        // Spark Plug
-        Map<String, String> sparkPlugInfo = new HashMap<>();
-        sparkPlugInfo.put("doverPN", "DVR-45678");
-        sparkPlugInfo.put("mpdPN", "MPD-SP4");
-        sparkPlugInfo.put("masterpartsPN", "MP-45678");
-        products.add(createMockProduct("SPK-301", "Iridium Spark Plug", "NGK-1234", 
-            "Iridium-tipped spark plug for improved ignition", 8.99, 50, sparkPlugInfo));
-        
-        // Car Battery
-        Map<String, String> batteryInfo = new HashMap<>();
-        batteryInfo.put("doverPN", "DVR-13579");
-        batteryInfo.put("mpdPN", "MPD-BAT60");
-        batteryInfo.put("masterpartsPN", "MP-13579");
-        products.add(createMockProduct("BAT-101", "Car Battery 12V 60Ah", "BOSCH-BAT123", 
-            "Maintenance-free car battery with high CCA rating", 129.99, 5, batteryInfo));
-        
-        return products;
-    }
-    
-    private Product createMockProduct(String sku, String name, String mfrPartNo, 
-            String description, double price, int stock, Map<String, String> additionalInfo) {
-        Product product = new Product();
-        product.setSku(sku);
-        product.setName(name);
-        product.setDescription(description);
-        product.setPrice(BigDecimal.valueOf(price));
-        product.setStockQuantity(stock);
-        
-        // Store additional info in our temporary map
-        if (additionalInfo != null) {
-            productAdditionalInfo.put(sku, new HashMap<>(additionalInfo));
+        // Search products based on the selected search type
+        switch (searchTypeValue) {
+            case "Internal PN":
+                searchResults = productService.searchByPartNumber(searchTerm);
+                break;
+            case "Dover PN":
+                searchResults = productService.searchByDoverPn(searchTerm);
+                break;
+            case "MPD PN":
+                searchResults = productService.searchByMpdPn(searchTerm);
+                break;
+            case "Masterparts PN":
+                searchResults = productService.searchByMasterpartsPn(searchTerm);
+                break;
+            case "Product Name":
+                searchResults = productService.searchByProductName(searchTerm);
+                break;
+            default:
+                searchResults = productService.search("", searchTerm);
         }
         
-        return product;
+        // Update the product select with search results
+        productSelect.setItems(searchResults);
+        
+        // Clear the selection
+        productSelect.clear();
     }
+    
+    // No longer needed - using real product service
     
     private Component createButtonsLayout() {
         // Configure button variants and click handlers
