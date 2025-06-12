@@ -76,6 +76,9 @@ public class MainLayout extends AppLayout {
         // Sage Integration
         nav.addItem(new SideNavItem("Sage Sync", "sage-sync", VaadinIcon.CLOUD_O.create()));
         
+        // Reports
+        nav.addItem(new SideNavItem("Reports", "reports", VaadinIcon.CHART.create()));
+        
         return nav;
     }
 }

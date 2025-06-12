@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 
 @Data
 @Entity
-@Table(name = "products")
+@Table(name = "parts")
 public class Product {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -17,7 +17,7 @@ public class Product {
     @Column(name = "part_number", length = 50, nullable = false)
     private String partNumber;
     
-    @Column(name = "product_name", length = 255, nullable = false)
+    @Column(name = "name", length = 100, nullable = false)
     private String productName;
     
     @Column(name = "masterparts_pn", length = 100)
@@ -104,7 +104,7 @@ public class Product {
     @Column(name = "vehicle_model", length = 100)
     private String vehicleModel;
     
-    @Column(name = "unit_price", precision = 15, scale = 2)
+    @Column(name = "price", precision = 10, scale = 2)
     private BigDecimal unitPrice = BigDecimal.ZERO;
     
     @Column(name = "commission_rate", precision = 5, scale = 2)
@@ -125,7 +125,7 @@ public class Product {
     @Column(name = "qty_per_unit")
     private Integer qtyPerUnit = 1;
     
-    @Column(name = "qty_in_stock")
+    @Column(name = "quantity_in_stock")
     private Integer qtyInStock = 0;
     
     @Column(name = "reorder_level")

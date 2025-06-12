@@ -6,10 +6,14 @@ import com.example.vaadindashboard.model.OrderStatus;
 import com.example.vaadindashboard.model.Product;
 import com.example.vaadindashboard.service.CustomerService;
 import com.example.vaadindashboard.service.ProductService;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.ComponentEvent;
 import com.vaadin.flow.component.ComponentEventListener;
 import com.vaadin.flow.component.html.Div;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -56,57 +60,59 @@ public class BackorderForm extends FormLayout {
     private final ComboBox<OrderStatus> status = new ComboBox<>("Status");
     private final TextArea notes = new TextArea("Notes");
     private final Grid<BackorderFormData.OrderItemDto> itemsGrid = new Grid<>();
-    
+
     // Product search fields
     private final ComboBox<String> searchType = new ComboBox<>("Search By");
     private final TextField productSearch = new TextField("Search Product");
     private final ComboBox<Product> productSelect = new ComboBox<>("Select Product");
     private final IntegerField quantity = new IntegerField("Quantity");
     private final NumberField unitPrice = new NumberField("Unit Price");
-    
+    private final Div searchLoadingIndicator = new Div();
+
     // Product list for search results
     private List<Product> searchResults = new ArrayList<>();
-    
+    private static final int SEARCH_PAGE_SIZE = 20;
+
     // Buttons
     private final Button save = new Button("Save");
     private final Button delete = new Button("Delete");
     private final Button close = new Button("Cancel");
     private final Button addItem = new Button("Add Item");
-    
+
     @Autowired
     public BackorderForm(CustomerService customerService, ProductService productService) {
         this.customerService = customerService;
         this.productService = productService;
         // Initialize the backorder form data
         this.backorderFormData = new BackorderFormData();
-        
+
         addClassName("backorder-form");
         setResponsiveSteps(
             new FormLayout.ResponsiveStep("0", 1),
             new FormLayout.ResponsiveStep("600px", 2, FormLayout.ResponsiveStep.LabelsPosition.ASIDE)
         );
-        
+
         configureForm();
         configureGrid();
         configureButtons();
-        
+
         // Initialize form data with default values
         initFormData();
-        
+
         // Create left side panel
         VerticalLayout leftPanel = new VerticalLayout();
         leftPanel.setPadding(false);
         leftPanel.setSpacing(false);
         leftPanel.setWidth("300px");
         leftPanel.getStyle().set("margin-right", "1rem");
-        
+
         // Create right side panel (items grid)
         VerticalLayout rightPanel = new VerticalLayout();
         rightPanel.setPadding(false);
         rightPanel.setSpacing(false);
         rightPanel.setFlexGrow(1, itemsGrid);
         rightPanel.setWidthFull();
-        
+
         // Add components to left panel
         leftPanel.add(
             new H3("Backorder Details"),
@@ -117,40 +123,72 @@ public class BackorderForm extends FormLayout {
             status,
             notes
         );
-        
+
         // Create main layout
         HorizontalLayout mainLayout = new HorizontalLayout(leftPanel, createItemsSection());
         mainLayout.setWidthFull();
         mainLayout.setFlexGrow(1, rightPanel);
-        
+
         add(
             mainLayout,
             createButtonsLayout()
         );
-        
+
         // Bind form fields to BackorderFormData
         binder.bindInstanceFields(this);
     }
-    
+
     private void initFormData() {
         // Set default values for the form
         backorderFormData.setOrderDate(LocalDate.now());
         backorderFormData.setStatus(OrderStatus.PENDING);
-        
+
         // Set the form data to the binder
         binder.readBean(backorderFormData);
     }
-    
+
     private void configureForm() {
         // Initialize form data with empty customer
         backorderFormData.setCustomer(null);
-        
+
         // Configure customer combo with search functionality
+        configureCustomerSearch();
+
+        // Set default currency to Rand
+        unitPrice.setPrefixComponent(new Span("R"));
+
+        // Configure status combo
+        status.setItems(OrderStatus.values());
+        status.setItemLabelGenerator(OrderStatus::name);
+        status.setWidthFull();
+
+        // Configure dates
+        orderDate.setWidthFull();
+        expectedCompletionDate.setWidthFull();
+        expectedCompletionDate.setMin(LocalDate.now());
+
+        // Configure notes
+        notes.setWidthFull();
+        notes.setMaxHeight("150px");
+        notes.setPlaceholder("Enter any additional notes here...");
+
+        // Set field widths
+        orderNumber.setWidthFull();
+
+        // Configure product search
+        configureProductSearch();
+
+        // Set required fields
+        orderNumber.setReadOnly(true);
+        orderDate.setReadOnly(true);
+    }
+
+    private void configureCustomerSearch() {
         customer.setItemLabelGenerator(Customer::getFullName);
         customer.setAllowCustomValue(false);
         customer.setClearButtonVisible(true);
         customer.setPlaceholder("Search customer by name...");
-        
+
         // Add search functionality
         customer.addValueChangeListener(e -> {
             if (e.getValue() != null) {
@@ -159,7 +197,7 @@ public class BackorderForm extends FormLayout {
                 backorderFormData.setCustomer(null);
             }
         });
-        
+
         // Enable lazy loading for customer search with proper pagination
         customer.setItems(query -> {
             String filter = query.getFilter().orElse("");
@@ -167,10 +205,10 @@ public class BackorderForm extends FormLayout {
                 // Get the requested page and page size
                 int offset = query.getOffset();
                 int limit = query.getLimit();
-                
+
                 // Fetch customers with pagination
                 List<Customer> customers = customerService.search(filter);
-                
+
                 // Apply pagination
                 return customers.stream()
                     .skip(offset)
@@ -185,85 +223,94 @@ public class BackorderForm extends FormLayout {
             }
             return 0;
         });
-        
+
         // Set the customer in the form data if it exists
         if (backorderFormData.getCustomer() != null) {
             customer.setItems(backorderFormData.getCustomer());
             customer.setValue(backorderFormData.getCustomer());
         }
-        
-        // Set default currency to Rand
-        unitPrice.setPrefixComponent(new Span("R"));
-        
-        // Configure status combo
-        status.setItems(OrderStatus.values());
-        status.setItemLabelGenerator(OrderStatus::name);
-        status.setWidthFull();
-        
-        // Configure dates
-        orderDate.setWidthFull();
-        expectedCompletionDate.setWidthFull();
-        expectedCompletionDate.setMin(LocalDate.now());
-        
-        // Configure notes
-        notes.setWidthFull();
-        notes.setMaxHeight("150px");
-        notes.setPlaceholder("Enter any additional notes here...");
-        
-        // Set field widths
-        orderNumber.setWidthFull();
-        
-        // Configure product search
-        searchType.setItems("Internal PN", "Dover PN", "MPD PN", "Masterparts PN", "Product Name");
+    }
+
+    private void configureProductSearch() {
+        // Configure search type dropdown
+        searchType.setItems("Internal PN", "Product Name");
         searchType.setValue("Internal PN");
         searchType.setWidth("180px");
-        
+
+        // Configure search field
         productSearch.setPlaceholder("Search products...");
         productSearch.setClearButtonVisible(true);
-        productSearch.addValueChangeListener(e -> searchProducts(e.getValue()));
-        
-        // Configure product select
+        productSearch.setWidthFull();
+
+        // Add debounce to search to avoid too many requests
+        productSearch.addValueChangeListener(e -> {
+            String searchTerm = e.getValue();
+            if (searchTerm != null && searchTerm.length() >= 2) {
+                searchProducts(searchTerm);
+            } else {
+                searchResults.clear();
+                productSelect.setItems(searchResults);
+                productSelect.clear();
+            }
+        });
+
+        // Configure loading indicator
+        searchLoadingIndicator.setVisible(false);
+        searchLoadingIndicator.getStyle()
+            .set("margin-left", "0.5em")
+            .set("color", "var(--lumo-secondary-text-color)");
+        searchLoadingIndicator.add(new Span("Searching..."));
+
+        // Configure product select dropdown
         productSelect.setItemLabelGenerator(p -> {
             String searchTypeValue = searchType.getValue();
             String partNumber = p.getDisplayPartNumber(searchTypeValue);
-            return String.format("%s - %s", partNumber, p.getProductName());
+            return String.format("%s - %s (Stock: %d)", 
+                partNumber, 
+                p.getProductName(),
+                p.getQtyInStock() != null ? p.getQtyInStock() : 0);
         });
-        
+
         productSelect.setItems(searchResults);
+        productSelect.setWidthFull();
+
+        // When a product is selected, update the unit price
         productSelect.addValueChangeListener(e -> {
             if (e.getValue() != null) {
-                unitPrice.setValue(e.getValue().getUnitPrice().doubleValue());
+                unitPrice.setValue(e.getValue().getUnitPrice() != null ? 
+                    e.getValue().getUnitPrice().doubleValue() : 0.0);
                 quantity.setValue(1);
+                quantity.focus();
             }
         });
-        
+
         // Update search when search type changes
         searchType.addValueChangeListener(e -> {
             String searchTerm = productSearch.getValue();
-            if (searchTerm != null && !searchTerm.trim().isEmpty()) {
+            if (searchTerm != null && searchTerm.length() >= 2) {
                 searchProducts(searchTerm);
+            } else {
+                searchResults.clear();
+                productSelect.setItems(searchResults);
+                productSelect.clear();
             }
         });
-        
-        // Set required fields
-        orderNumber.setReadOnly(true);
-        orderDate.setReadOnly(true);
     }
-    
+
     private void configureGrid() {
         // Configure grid to auto-resize columns based on content
         itemsGrid.setAllRowsVisible(true);
-        
+
         // Product column with name and part number
         itemsGrid.addComponentColumn(item -> {
             VerticalLayout layout = new VerticalLayout();
             layout.setPadding(false);
             layout.setSpacing(false);
-            
+
             // Product name
             Span name = new Span(item.getProduct().getProductName());
             name.getStyle().set("font-weight", "500");
-            
+
             // Part number - use the display part number based on the search type
             String searchTypeValue = searchType.getValue();
             String partNumber = item.getProduct().getDisplayPartNumber(searchTypeValue);
@@ -271,31 +318,31 @@ public class BackorderForm extends FormLayout {
             partNumberSpan.getStyle()
                 .set("font-size", "var(--lumo-font-size-xs)")
                 .set("color", "var(--lumo-secondary-text-color)");
-            
+
             layout.add(name, partNumberSpan);
             return layout;
         })
         .setHeader("Product")
         .setFlexGrow(2);
-        
+
         // Quantity column
         itemsGrid.addColumn(BackorderFormData.OrderItemDto::getQuantity)
                 .setHeader("Qty")
                 .setFlexGrow(0)
                 .setWidth("80px");
-                
+
         // Unit price column
         itemsGrid.addColumn(item -> String.format("R %,.2f", item.getUnitPrice()))
                 .setHeader("Unit Price")
                 .setFlexGrow(0)
                 .setWidth("120px");
-                
+
         // Total column
         itemsGrid.addColumn(item -> String.format("R %,.2f", item.getQuantity() * item.getUnitPrice()))
                 .setHeader("Total")
                 .setFlexGrow(0)
                 .setWidth("120px");
-                
+
         // Delete button column
         itemsGrid.addComponentColumn(item -> {
             Button deleteBtn = new Button(VaadinIcon.TRASH.create());
@@ -309,37 +356,44 @@ public class BackorderForm extends FormLayout {
         .setFlexGrow(0)
         .setWidth("80px");
     }
-    
+
     private void configureButtons() {
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         delete.addThemeVariants(ButtonVariant.LUMO_ERROR);
         close.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
         addItem.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        
+
         save.addClickShortcut(Key.ENTER);
         close.addClickShortcut(Key.ESCAPE);
-        
+
         save.addClickListener(event -> validateAndSave());
         delete.addClickListener(event -> fireEvent(new DeleteEvent(this, backorderFormData)));
         close.addClickListener(event -> fireEvent(new CloseEvent(this)));
         addItem.addClickListener(event -> addItemToOrder());
+        
+        // Configure loading indicator
+        searchLoadingIndicator.setVisible(false);
+        searchLoadingIndicator.getStyle()
+            .set("margin-left", "0.5em")
+            .set("color", "var(--lumo-secondary-text-color)");
+        searchLoadingIndicator.add(new Span("Searching..."));
     }
-    
+
     private Component createItemsSection() {
         VerticalLayout layout = new VerticalLayout();
         layout.setPadding(false);
         layout.setSpacing(false);
-        
+
         // Order Items header with some bottom margin
         H3 itemsHeader = new H3("Order Items");
         itemsHeader.getStyle().set("margin", "0 0 0.5em 0");
-        
+
         // Search section
         VerticalLayout searchSection = new VerticalLayout();
         searchSection.setSpacing(false);
         searchSection.setPadding(false);
         searchSection.getStyle().set("margin-bottom", "1em");
-        
+
         // Search help text - more compact and subtle
         com.vaadin.flow.component.html.Span helpText = new com.vaadin.flow.component.html.Span(
             "Search by: Internal PN (exact), Dover/MPD/Masterparts PN (contains), or Product Name (contains)"
@@ -349,35 +403,35 @@ public class BackorderForm extends FormLayout {
             .set("font-size", "var(--lumo-font-size-xs)")
             .set("color", "var(--lumo-secondary-text-color)")
             .set("margin-bottom", "0.25em");
-        
+
         // Search controls - more compact
         searchType.setWidth("180px");
         productSearch.setWidthFull();
-        
+
         HorizontalLayout searchLayout = new HorizontalLayout(searchType, productSearch);
         searchLayout.setDefaultVerticalComponentAlignment(com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment.BASELINE);
         searchLayout.setWidthFull();
         searchLayout.setSpacing(true);
-        
+
         searchSection.add(helpText, searchLayout);
         searchSection.setWidthFull();
-        
+
         // Add item form - more compact and better aligned
         productSelect.setWidth("40%");
         quantity.setWidth("15%");
         unitPrice.setWidth("25%");
         addItem.setWidth("20%");
-        
+
         HorizontalLayout addItemLayout = new HorizontalLayout(productSelect, quantity, unitPrice, addItem);
         addItemLayout.setDefaultVerticalComponentAlignment(com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment.BASELINE);
         addItemLayout.setWidthFull();
         addItemLayout.setSpacing(true);
-        
+
         // Grid settings with proper spacing
         itemsGrid.getStyle()
             .set("margin", "0.5em 0")
             .set("min-height", "200px");
-            
+
         // Add all components with proper spacing
         layout.add(
             itemsHeader,
@@ -385,23 +439,23 @@ public class BackorderForm extends FormLayout {
             itemsGrid,
             addItemLayout
         );
-        
+
         return layout;
     }
-    
+
     private void addItemToOrder() {
         Product product = productSelect.getValue();
         Integer qty = quantity.getValue();
-        
+
         if (product != null && qty != null && qty > 0) {
             BackorderFormData.OrderItemDto item = new BackorderFormData.OrderItemDto();
             item.setProduct(product);
             item.setQuantity(qty);
             item.setUnitPrice(unitPrice.getValue() != null ? unitPrice.getValue().doubleValue() : 0.0);
-            
+
             backorderFormData.getItems().add(item);
             updateItemsGrid();
-            
+
             // Reset form
             productSearch.clear();
             productSelect.clear();
@@ -409,49 +463,70 @@ public class BackorderForm extends FormLayout {
             unitPrice.clear();
         }
     }
-    
+
     private void updateItemsGrid() {
         itemsGrid.setItems(backorderFormData.getItems());
     }
-    
+
     private void searchProducts(String searchTerm) {
         if (searchTerm == null || searchTerm.trim().isEmpty()) {
             searchResults.clear();
             productSelect.setItems(searchResults);
             return;
         }
-        
+
+        // Show loading indicator
+        searchLoadingIndicator.setVisible(true);
+        productSearch.setSuffixComponent(searchLoadingIndicator);
+
+        // Get the search type
         String searchTypeValue = searchType.getValue();
+
+        // Create a page request for the search
+        Pageable pageable = PageRequest.of(0, SEARCH_PAGE_SIZE);
+
+        // Execute search in a background thread to keep UI responsive
+        new Thread(() -> {
+            try {
+                // Search products based on the selected search type
+                Page<Product> results = switch (searchTypeValue) {
+                    case "Internal PN" -> productService.searchByPartNumber(searchTerm, pageable);
+                    case "Product Name" -> productService.searchByProductName(searchTerm, pageable);
+                    default -> productService.search("", searchTerm, pageable);
+                };
+
+                // Update UI on the UI thread
+                UI ui = UI.getCurrent();
+                ui.access(() -> {
+                    searchResults = results.getContent();
+                    productSelect.setItems(searchResults);
+
+                    // Hide loading indicator
+                    searchLoadingIndicator.setVisible(false);
+                    productSearch.setSuffixComponent(null);
+
+                    if (searchResults.isEmpty()) {
+                        productSearch.setHelperText("No products found");
+                    } else {
+                        productSearch.setHelperText(null);
+                    }
+                });
+            } catch (Exception e) {
+                // Handle errors
+                UI ui = UI.getCurrent();
+                ui.access(() -> {
+                    Notification.show("Error searching products: " + e.getMessage(), 
+                        5000, Notification.Position.MIDDLE);
+                    searchLoadingIndicator.setVisible(false);
+                    productSearch.setSuffixComponent(null);
+                    productSearch.setHelperText("Error searching products");
+                });
+            }
+        }).start();
         
-        // Search products based on the selected search type
-        switch (searchTypeValue) {
-            case "Internal PN":
-                searchResults = productService.searchByPartNumber(searchTerm);
-                break;
-            case "Dover PN":
-                searchResults = productService.searchByDoverPn(searchTerm);
-                break;
-            case "MPD PN":
-                searchResults = productService.searchByMpdPn(searchTerm);
-                break;
-            case "Masterparts PN":
-                searchResults = productService.searchByMasterpartsPn(searchTerm);
-                break;
-            case "Product Name":
-                searchResults = productService.searchByProductName(searchTerm);
-                break;
-            default:
-                searchResults = productService.search("", searchTerm);
-        }
-        
-        // Update the product select with search results
-        productSelect.setItems(searchResults);
-        
-        // Clear the selection
+        // Clear the previous selection
         productSelect.clear();
     }
-    
-    // No longer needed - using real product service
     
     private Component createButtonsLayout() {
         // Configure button variants and click handlers

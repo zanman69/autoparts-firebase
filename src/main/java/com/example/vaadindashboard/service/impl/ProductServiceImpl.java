@@ -15,6 +15,7 @@ import java.util.Optional;
 @Transactional
 public class ProductServiceImpl implements ProductService {
 
+    // Default page size is now defined in the controller
     private final ProductRepository productRepository;
 
     public ProductServiceImpl(ProductRepository productRepository) {
@@ -57,54 +58,97 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Product> search(String searchType, String searchTerm) {
+    public Page<Product> search(String searchType, String searchTerm, Pageable pageable) {
         if (searchTerm == null || searchTerm.trim().isEmpty()) {
-            return List.of();
+            return Page.empty();
         }
         
         return switch (searchType) {
-            case "Internal PN" -> searchByPartNumber(searchTerm);
-            case "Dover PN" -> searchByDoverPn(searchTerm);
-            case "MPD PN" -> searchByMpdPn(searchTerm);
-            case "Masterparts PN" -> searchByMasterpartsPn(searchTerm);
-            case "Product Name" -> searchByProductName(searchTerm);
-            default -> productRepository.searchProducts(searchTerm);
+            case "Internal PN" -> searchByPartNumber(searchTerm, pageable);
+            case "Product Name" -> searchByProductName(searchTerm, pageable);
+            default -> productRepository.searchProducts(searchTerm, pageable);
         };
     }
 
     @Override
     @Transactional(readOnly = true)
+    public Page<Product> searchByPartNumber(String partNumber, Pageable pageable) {
+        return productRepository.findByPartNumberContainingIgnoreCase(partNumber, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Product> searchByDoverPn(String doverPn, Pageable pageable) {
+        // Not supported in the parts table
+        return Page.empty();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Product> searchByMpdPn(String mpdPn, Pageable pageable) {
+        // Not supported in the parts table
+        return Page.empty();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Product> searchByMasterpartsPn(String masterpartsPn, Pageable pageable) {
+        // Not supported in the parts table
+        return Page.empty();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Product> searchByProductName(String productName, Pageable pageable) {
+        return productRepository.findByProductNameContainingIgnoreCase(productName, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Product> findLowStockItems(int threshold, Pageable pageable) {
+        return productRepository.findByQtyInStockLessThan(threshold, pageable);
+    }
+
+    // Legacy method implementations (delegating to paginated versions)
+    @Override
+    @Transactional(readOnly = true)
     public List<Product> searchByPartNumber(String partNumber) {
-        return productRepository.findByPartNumberContainingIgnoreCase(partNumber);
+        return searchByPartNumber(partNumber, Pageable.unpaged()).getContent();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Product> searchByDoverPn(String doverPn) {
-        return productRepository.findByDoverPnContainingIgnoreCase(doverPn);
+        return searchByDoverPn(doverPn, Pageable.unpaged()).getContent();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Product> searchByMpdPn(String mpdPn) {
-        return productRepository.findByMpdPnContainingIgnoreCase(mpdPn);
+        return searchByMpdPn(mpdPn, Pageable.unpaged()).getContent();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Product> searchByMasterpartsPn(String masterpartsPn) {
-        return productRepository.findByMasterpartsPnContainingIgnoreCase(masterpartsPn);
+        return searchByMasterpartsPn(masterpartsPn, Pageable.unpaged()).getContent();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Product> searchByProductName(String productName) {
-        return productRepository.findByProductNameContainingIgnoreCase(productName);
+        return searchByProductName(productName, Pageable.unpaged()).getContent();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Product> findLowStockItems(int threshold) {
-        return productRepository.findByQtyInStockLessThan(threshold);
+        return findLowStockItems(threshold, Pageable.unpaged()).getContent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Product> search(String searchType, String searchTerm) {
+        return search(searchType, searchTerm, Pageable.unpaged()).getContent();
     }
 }
