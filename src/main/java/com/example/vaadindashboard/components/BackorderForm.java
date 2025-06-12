@@ -41,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class BackorderForm extends FormLayout {
     
@@ -154,31 +155,55 @@ public class BackorderForm extends FormLayout {
     }
     
     private void configureForm() {
-        // Create a mock customer
-        Customer francois = new Customer();
-        francois.setId(1L);
-        francois.setFirstName("Francois");
-        francois.setLastName("User");
-        francois.setEmail("francois@example.com");
-        francois.setPhone("+27123456789");
-        
-        // Set the customer in the form data
-        backorderFormData.setCustomer(francois);
+        // Initialize form data with empty customer
+        backorderFormData.setCustomer(null);
         
         // Configure customer combo with search functionality
         customer.setItemLabelGenerator(Customer::getFullName);
-        customer.setItems(francois); // Set default customer
-        customer.setValue(francois); // Pre-select Francois
         customer.setAllowCustomValue(false);
         customer.setClearButtonVisible(true);
-        customer.setPlaceholder("Search customer...");
+        customer.setPlaceholder("Search customer by name...");
         
         // Add search functionality
         customer.addValueChangeListener(e -> {
             if (e.getValue() != null) {
                 backorderFormData.setCustomer(e.getValue());
+            } else {
+                backorderFormData.setCustomer(null);
             }
         });
+        
+        // Enable lazy loading for customer search with proper pagination
+        customer.setItems(query -> {
+            String filter = query.getFilter().orElse("");
+            if (filter.length() >= 2) {
+                // Get the requested page and page size
+                int offset = query.getOffset();
+                int limit = query.getLimit();
+                
+                // Fetch customers with pagination
+                List<Customer> customers = customerService.search(filter);
+                
+                // Apply pagination
+                return customers.stream()
+                    .skip(offset)
+                    .limit(limit);
+            }
+            return Stream.empty();
+        }, query -> {
+            String filter = query.getFilter().orElse("");
+            if (filter.length() >= 2) {
+                // Return the total count for the current filter
+                return customerService.search(filter).size();
+            }
+            return 0;
+        });
+        
+        // Set the customer in the form data if it exists
+        if (backorderFormData.getCustomer() != null) {
+            customer.setItems(backorderFormData.getCustomer());
+            customer.setValue(backorderFormData.getCustomer());
+        }
         
         // Set default currency to Rand
         unitPrice.setPrefixComponent(new Span("R"));

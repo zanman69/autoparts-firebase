@@ -2,31 +2,30 @@ package com.example.vaadindashboard.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import java.util.ArrayList;
-import java.util.List;
 
 @Data
 @Entity
-@Table(name = "customers")
+@Table(name = "wp_zbs_contacts")
 public class Customer {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "ID")
     private Long id;
     
-    @Column(nullable = false)
+    @Column(name = "zbsc_fname", nullable = false)
     private String firstName;
     
-    @Column(nullable = false)
+    @Column(name = "zbsc_lname", nullable = false)
     private String lastName;
     
-    @Column(unique = true)
+    @Column(name = "zbsc_email", unique = true)
     private String email;
     
+    @Column(name = "zbsc_mobtel")
     private String phone;
     
-    @OneToMany(mappedBy = "customer", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<Backorder> backorders = new ArrayList<>();
+    // No back reference to backorders as we're using a legacy table
     
+    @Transient
     public String getFullName() {
         return firstName + " " + lastName;
     }

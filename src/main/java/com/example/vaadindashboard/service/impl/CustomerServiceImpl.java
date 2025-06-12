@@ -58,7 +58,6 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional(readOnly = true)
     public List<Customer> search(String searchTerm) {
-        return customerRepository.findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(
-            searchTerm, searchTerm);
+        return customerRepository.searchByName(searchTerm);
     }
 }
