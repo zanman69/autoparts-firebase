@@ -8,8 +8,6 @@ import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.Tabs;
 import com.vaadin.flow.component.charts.model.style.SolidColor;
 
-import java.util.List;
-import java.util.Arrays;
 import java.util.logging.Logger;
 import java.util.logging.Level;
 

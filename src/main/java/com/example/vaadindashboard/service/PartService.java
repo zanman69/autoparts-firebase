@@ -7,11 +7,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
+import org.springframework.dao.DataIntegrityViolationException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -21,10 +25,10 @@ import com.example.vaadindashboard.exception.ResourceAlreadyExistsException;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@Transactional
 public class PartService {
 
     private final PartRepository partRepository;
+    private final EntityManager entityManager;
     
     /**
      * Create a new part
@@ -97,12 +101,17 @@ public class PartService {
     /**
      * Save all parts in batch, updating existing parts with matching part numbers
      */
-    @Transactional
     public List<Part> saveAll(List<Part> parts) {
         log.debug("Saving {} parts in batch with duplicate handling", parts.size());
         List<Part> savedParts = new ArrayList<>();
         
         for (Part part : parts) {
+            // Skip parts without a part number
+            if (part.getPartNumber() == null || part.getPartNumber().trim().isEmpty()) {
+                log.warn("Skipping part with null or empty part number");
+                continue;
+            }
+
             // Try to find an existing part with the same part number
             partRepository.findByPartNumber(part.getPartNumber())
                 .ifPresentOrElse(
@@ -111,18 +120,55 @@ public class PartService {
                         existingPart.setName(part.getName());
                         existingPart.setDescription(part.getDescription());
                         existingPart.setCategory(part.getCategory());
-                        existingPart.setPrice(part.getPrice());
-                        existingPart.setQuantityInStock(part.getQuantityInStock());
+                        
+                        // Handle quantity in stock - ensure it's not negative
+                        Integer quantity = part.getQuantityInStock();
+                        if (quantity == null || quantity < 0) {
+                            quantity = 0;
+                        }
+                        existingPart.setQuantityInStock(quantity);
+                        
+                        // Ensure price is not null and not negative
+                        if (part.getPrice() == null || part.getPrice().compareTo(BigDecimal.ZERO) < 0) {
+                            existingPart.setPrice(BigDecimal.ZERO);
+                        } else {
+                            existingPart.setPrice(part.getPrice());
+                        }
+                        
                         existingPart.setActive(part.isActive());
                         existingPart.setUpdatedAt(LocalDateTime.now());
-                        savedParts.add(partRepository.save(existingPart));
-                        log.debug("Updated existing part: {}", part.getPartNumber());
+                        try {
+                            savedParts.add(partRepository.save(existingPart));
+                            log.debug("Updated existing part: {}", part.getPartNumber());
+                        } catch (jakarta.validation.ConstraintViolationException | DataIntegrityViolationException | PersistenceException e) {
+                            log.warn("Skipping part {} due to validation error: {}", part.getPartNumber(), e.getMessage());
+                            entityManager.clear();
+                        }
                     },
                     // If part doesn't exist, save as new
                     () -> {
                         part.setCreatedAt(LocalDateTime.now());
-                        savedParts.add(partRepository.save(part));
-                        log.debug("Created new part: {}", part.getPartNumber());
+                        part.setActive(true); // Ensure new parts are active by default
+                        
+                        // Handle quantity in stock - ensure it's not negative
+                        Integer quantity = part.getQuantityInStock();
+                        if (quantity == null || quantity < 0) {
+                            quantity = 0;
+                        }
+                        part.setQuantityInStock(quantity);
+                        
+                        // Ensure price is not null
+                        if (part.getPrice() == null || part.getPrice().compareTo(BigDecimal.ZERO) < 0) {
+                            part.setPrice(BigDecimal.ZERO);
+                        }
+                        
+                        try {
+                            savedParts.add(partRepository.save(part));
+                            log.debug("Created new part: {}", part.getPartNumber());
+                        } catch (jakarta.validation.ConstraintViolationException | DataIntegrityViolationException | PersistenceException e) {
+                            log.warn("Skipping part {} due to validation error: {}", part.getPartNumber(), e.getMessage());
+                            entityManager.clear();
+                        }
                     }
                 );
         }

@@ -44,7 +44,6 @@
             <groupId>com.vaadin</groupId>
             <artifactId>vaadin-charts-flow</artifactId>
             <version>${vaadin.version}</version>
-            <classifier>vaadin</classifier>
         </dependency>
         
         <!-- Apache Commons IO -->

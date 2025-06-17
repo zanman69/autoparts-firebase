@@ -1,7 +1,6 @@
 package com.example.vaadindashboard.service;
 
 import com.example.vaadindashboard.exception.ResourceAlreadyExistsException;
-import com.example.vaadindashboard.exception.ResourceInUseException;
 import com.example.vaadindashboard.exception.ResourceNotFoundException;
 import com.example.vaadindashboard.model.Part;
 import com.example.vaadindashboard.model.PartSupersession;
