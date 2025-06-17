@@ -497,7 +497,7 @@ public class BackorderForm extends FormLayout {
                 }
 
                 ui.access(() -> {
-                    searchResults = results.getContent();
+                    searchResults = new ArrayList<>(results.getContent());
                     productSelect.setItems(searchResults);
 
                     searchLoadingIndicator.setVisible(false);
