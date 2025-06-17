@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+
 public class BackorderForm extends FormLayout {
     
     @SuppressWarnings("unused")
@@ -184,12 +185,54 @@ public class BackorderForm extends FormLayout {
     }
 
     private void configureCustomerSearch() {
-        customer.setItemLabelGenerator(Customer::getFullName);
+        // Configure the ComboBox
+        customer.setItemLabelGenerator(customer -> 
+            String.format("%s %s (%s)", 
+                customer.getFirstName(), 
+                customer.getLastName(),
+                customer.getEmail() != null ? customer.getEmail() : "No email"
+            )
+        );
+        
         customer.setAllowCustomValue(false);
         customer.setClearButtonVisible(true);
-        customer.setPlaceholder("Search customer by name...");
+        customer.setPlaceholder("Search by name, email, or phone...");
+        customer.setRequired(true);
+        customer.setRequiredIndicatorVisible(true);
 
-        // Add search functionality
+        // Set up the data provider with both fetch and count callbacks
+        customer.setItems(query -> {
+            String filter = query.getFilter().orElse("");
+            if (filter.length() < 2) {
+                return Stream.empty();
+            }
+            try {
+                // Apply pagination to the query
+                List<Customer> customers = customerService.search(
+                    filter, 
+                    query.getOffset(), 
+                    query.getLimit()
+                );
+                System.out.println("Found " + customers.size() + " customers matching: " + filter);
+                return customers.stream();
+            } catch (Exception e) {
+                e.printStackTrace();
+                return Stream.empty();
+            }
+        }, query -> {
+            String filter = query.getFilter().orElse("");
+            if (filter.length() < 2) {
+                return 0;
+            }
+            try {
+                return customerService.countSearchResults(filter);
+            } catch (Exception e) {
+                e.printStackTrace();
+                return 0;
+            }
+        });
+
+        // Handle selection
         customer.addValueChangeListener(e -> {
             if (e.getValue() != null) {
                 backorderFormData.setCustomer(e.getValue());
@@ -197,37 +240,10 @@ public class BackorderForm extends FormLayout {
                 backorderFormData.setCustomer(null);
             }
         });
-
-        // Enable lazy loading for customer search with proper pagination
-        customer.setItems(query -> {
-            String filter = query.getFilter().orElse("");
-            if (filter.length() >= 2) {
-                // Get the requested page and page size
-                int offset = query.getOffset();
-                int limit = query.getLimit();
-
-                // Fetch customers with pagination
-                List<Customer> customers = customerService.search(filter);
-
-                // Apply pagination
-                return customers.stream()
-                    .skip(offset)
-                    .limit(limit);
-            }
-            return Stream.empty();
-        }, query -> {
-            String filter = query.getFilter().orElse("");
-            if (filter.length() >= 2) {
-                // Return the total count for the current filter
-                return customerService.search(filter).size();
-            }
-            return 0;
-        });
-
+        
         // Set the customer in the form data if it exists
-        if (backorderFormData.getCustomer() != null) {
-            customer.setItems(backorderFormData.getCustomer());
-            customer.setValue(backorderFormData.getCustomer());
+        if (backorderFormData.getCustomer() != null && backorderFormData.getCustomer().getId() != null) {
+            customerService.findById(backorderFormData.getCustomer().getId()).ifPresent(customer::setValue);
         }
     }
 

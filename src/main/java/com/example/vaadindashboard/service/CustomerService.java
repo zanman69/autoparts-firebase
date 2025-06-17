@@ -15,4 +15,8 @@ public interface CustomerService {
     void deleteById(Long id);
     boolean existsByEmail(String email);
     List<Customer> search(String searchTerm);
+    
+    List<Customer> search(String searchTerm, int offset, int limit);
+    
+    int countSearchResults(String searchTerm);
 }
