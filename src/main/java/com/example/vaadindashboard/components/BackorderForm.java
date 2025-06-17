@@ -233,7 +233,7 @@ public class BackorderForm extends FormLayout {
 
     private void configureProductSearch() {
         // Configure search type dropdown
-        searchType.setItems("Internal PN", "Product Name");
+        searchType.setItems("Internal PN", "Dover PN", "MPD PN", "Masterparts PN", "Product Name");
         searchType.setValue("Internal PN");
         searchType.setWidth("180px");
 
@@ -370,13 +370,6 @@ public class BackorderForm extends FormLayout {
         delete.addClickListener(event -> fireEvent(new DeleteEvent(this, backorderFormData)));
         close.addClickListener(event -> fireEvent(new CloseEvent(this)));
         addItem.addClickListener(event -> addItemToOrder());
-        
-        // Configure loading indicator
-        searchLoadingIndicator.setVisible(false);
-        searchLoadingIndicator.getStyle()
-            .set("margin-left", "0.5em")
-            .set("color", "var(--lumo-secondary-text-color)");
-        searchLoadingIndicator.add(new Span("Searching..."));
     }
 
     private Component createItemsSection() {
@@ -468,7 +461,9 @@ public class BackorderForm extends FormLayout {
         itemsGrid.setItems(backorderFormData.getItems());
     }
 
+    // SEARCH PRODUCTS WITH MULTIPLE SEARCH TYPES
     private void searchProducts(String searchTerm) {
+        // Guard clause – empty term
         if (searchTerm == null || searchTerm.trim().isEmpty()) {
             searchResults.clear();
             productSelect.setItems(searchResults);
@@ -485,49 +480,44 @@ public class BackorderForm extends FormLayout {
         // Create a page request for the search
         Pageable pageable = PageRequest.of(0, SEARCH_PAGE_SIZE);
 
-        // Execute search in a background thread to keep UI responsive
+        // Capture UI reference to use inside background thread
+        UI ui = UI.getCurrent();
+
+        // Run search in background thread
         new Thread(() -> {
             try {
-                // Search products based on the selected search type
-                Page<Product> results = switch (searchTypeValue) {
-                    case "Internal PN" -> productService.searchByPartNumber(searchTerm, pageable);
-                    case "Product Name" -> productService.searchByProductName(searchTerm, pageable);
-                    default -> productService.search("", searchTerm, pageable);
-                };
+                Page<Product> results;
+                switch (searchTypeValue) {
+                    case "Internal PN" -> results = productService.searchByPartNumber(searchTerm, pageable);
+                    case "Dover PN" -> results = productService.searchByDoverPn(searchTerm, pageable);
+                    case "MPD PN" -> results = productService.searchByMpdPn(searchTerm, pageable);
+                    case "Masterparts PN" -> results = productService.searchByMasterpartsPn(searchTerm, pageable);
+                    case "Product Name" -> results = productService.searchByProductName(searchTerm, pageable);
+                    default -> results = productService.search("", searchTerm, pageable);
+                }
 
-                // Update UI on the UI thread
-                UI ui = UI.getCurrent();
                 ui.access(() -> {
                     searchResults = results.getContent();
                     productSelect.setItems(searchResults);
 
-                    // Hide loading indicator
                     searchLoadingIndicator.setVisible(false);
                     productSearch.setSuffixComponent(null);
-
-                    if (searchResults.isEmpty()) {
-                        productSearch.setHelperText("No products found");
-                    } else {
-                        productSearch.setHelperText(null);
-                    }
+                    productSearch.setHelperText(searchResults.isEmpty() ? "No products found" : null);
                 });
-            } catch (Exception e) {
-                // Handle errors
-                UI ui = UI.getCurrent();
+            } catch (Exception ex) {
                 ui.access(() -> {
-                    Notification.show("Error searching products: " + e.getMessage(), 
-                        5000, Notification.Position.MIDDLE);
+                    Notification.show("Error searching products: " + ex.getMessage(), 5000, Notification.Position.MIDDLE);
                     searchLoadingIndicator.setVisible(false);
                     productSearch.setSuffixComponent(null);
                     productSearch.setHelperText("Error searching products");
                 });
             }
         }).start();
-        
-        // Clear the previous selection
+
+        // Clear previous selection so user chooses from new results
         productSelect.clear();
     }
-    
+
     private Component createButtonsLayout() {
         // Configure button variants and click handlers
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
