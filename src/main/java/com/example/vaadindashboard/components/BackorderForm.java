@@ -32,10 +32,11 @@ import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import org.slf4j.LoggerFactory;
 import com.vaadin.flow.data.binder.BeanValidationBinder;
 import com.vaadin.flow.data.binder.Binder;
-import com.vaadin.flow.data.binder.ValidationException;
 import com.vaadin.flow.shared.Registration;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDate;
@@ -52,6 +53,7 @@ public class BackorderForm extends FormLayout {
     private final ProductService productService;
     private final Binder<BackorderFormData> binder = new BeanValidationBinder<>(BackorderFormData.class);
     private BackorderFormData backorderFormData;
+    private boolean saveInProgress = false;
     
     // Form fields
     private final TextField orderNumber = new TextField("Order #");
@@ -374,15 +376,29 @@ public class BackorderForm extends FormLayout {
     }
 
     private void configureButtons() {
+        // Configure button variants
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         delete.addThemeVariants(ButtonVariant.LUMO_ERROR);
         close.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
         addItem.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 
-        save.addClickShortcut(Key.ENTER);
+        // Remove ENTER key shortcut from save button to prevent duplicate saves
         close.addClickShortcut(Key.ESCAPE);
 
-        save.addClickListener(event -> validateAndSave());
+        // Configure save button to prevent multiple clicks
+        save.addClickListener(event -> {
+            // Disable the save button to prevent multiple clicks
+            save.setEnabled(false);
+            try {
+                validateAndSave();
+            } finally {
+                // Re-enable the button after a short delay to ensure the save is complete
+                UI.getCurrent().access(() -> {
+                    save.setEnabled(true);
+                });
+            }
+        });
+        
         delete.addClickListener(event -> fireEvent(new DeleteEvent(this, backorderFormData)));
         close.addClickListener(event -> fireEvent(new CloseEvent(this)));
         addItem.addClickListener(event -> addItemToOrder());
@@ -540,12 +556,23 @@ public class BackorderForm extends FormLayout {
         delete.addThemeVariants(ButtonVariant.LUMO_ERROR);
         close.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
         
-        // Add keyboard shortcuts
-        save.addClickShortcut(Key.ENTER);
+        // Add keyboard shortcut only for close button (removed from save button)
         close.addClickShortcut(Key.ESCAPE);
         
         // Configure button click handlers
-        save.addClickListener(event -> validateAndSave());
+        save.addClickListener(event -> {
+            // Disable the save button to prevent multiple clicks
+            save.setEnabled(false);
+            try {
+                validateAndSave();
+            } finally {
+                // Re-enable the button after a short delay to ensure the save is complete
+                UI.getCurrent().access(() -> {
+                    save.setEnabled(true);
+                });
+            }
+        });
+        
         delete.addClickListener(event -> fireEvent(new DeleteEvent(this, backorderFormData)));
         close.addClickListener(event -> fireEvent(new CloseEvent(this)));
         
@@ -566,57 +593,148 @@ public class BackorderForm extends FormLayout {
     }
     
     private void validateAndSave() {
+        // Prevent multiple simultaneous saves
+        if (saveInProgress) {
+            LoggerFactory.getLogger(BackorderForm.class).debug("Save already in progress, ignoring duplicate save request");
+            return;
+        }
+        
+        // Don't proceed if form is empty (can happen after reset)
+        if ((backorderFormData.getCustomer() == null || backorderFormData.getItems() == null || backorderFormData.getItems().isEmpty())) {
+            LoggerFactory.getLogger(BackorderForm.class).debug("Form is empty, ignoring save request");
+            return;
+        }
+        
+        saveInProgress = true;
+        save.setEnabled(false);
+        
         try {
+            // Log the start of the save process
+            LoggerFactory.getLogger(BackorderForm.class).info("Starting form validation and save. Thread: {}", 
+                Thread.currentThread().getName());
+                
+            // Log the current form data state
+            LoggerFactory.getLogger(BackorderForm.class).debug("Form data before validation - ID: {}, Order #: {}", 
+                backorderFormData.getId(), backorderFormData.getOrderNumber());
+            
             // Ensure the customer is set
             if (backorderFormData.getCustomer() == null) {
-                Notification.show("Please select a customer");
+                String errorMsg = "Please select a customer";
+                LoggerFactory.getLogger(BackorderForm.class).warn(errorMsg);
+                Notification.show(errorMsg);
                 return;
             }
             
             // Ensure there are items in the order
             if (backorderFormData.getItems() == null || backorderFormData.getItems().isEmpty()) {
-                Notification.show("Please add at least one item to the order");
+                String errorMsg = "Please add at least one item to the order";
+                LoggerFactory.getLogger(BackorderForm.class).warn(errorMsg);
+                Notification.show(errorMsg);
                 return;
             }
             
             // Set the order date if not set
             if (backorderFormData.getOrderDate() == null) {
                 backorderFormData.setOrderDate(java.time.LocalDate.now());
+                LoggerFactory.getLogger(BackorderForm.class).debug("Set default order date: {}", 
+                    backorderFormData.getOrderDate());
             }
             
             // Generate an order number if not set
             if (backorderFormData.getOrderNumber() == null || backorderFormData.getOrderNumber().isEmpty()) {
-                backorderFormData.setOrderNumber("BO-" + System.currentTimeMillis());
+                String newOrderNumber = "BO-" + System.currentTimeMillis();
+                backorderFormData.setOrderNumber(newOrderNumber);
+                LoggerFactory.getLogger(BackorderForm.class).debug("Generated new order number: {}", newOrderNumber);
             }
             
             // Ensure status is set
             if (backorderFormData.getStatus() == null) {
                 backorderFormData.setStatus(OrderStatus.PENDING);
+                LoggerFactory.getLogger(BackorderForm.class).debug("Set default status: {}", 
+                    backorderFormData.getStatus());
             }
             
             // Write the form data back to the bean
-            try {
-                binder.writeBean(backorderFormData);
+            // Log before firing the save event
+            LoggerFactory.getLogger(BackorderForm.class).info("Firing SaveEvent. Order #: {}", 
+                backorderFormData.getOrderNumber());
                 
-                // Fire the save event - the BackordersView will handle the actual saving
-                fireEvent(new SaveEvent(this, backorderFormData));
-                
-            } catch (ValidationException e) {
-                Notification.show("Validation error: " + e.getMessage());
-                e.printStackTrace();
-            }
+            // Create a copy of the form data to prevent modification during save
+            BackorderFormData formDataCopy = new BackorderFormData();
+            BeanUtils.copyProperties(backorderFormData, formDataCopy);
             
+            // Fire the save event with the copied data
+            fireEvent(new SaveEvent(this, formDataCopy));
+            
+            LoggerFactory.getLogger(BackorderForm.class).debug("SaveEvent fired successfully");
+            // Note: The form reset is now handled by the BackordersView after a successful save
+            // to prevent duplicate save attempts
+                
         } catch (Exception e) {
             // Handle other errors
-            Notification.show("Error saving backorder: " + e.getMessage());
-            e.printStackTrace();
+            String errorMsg = "Error saving backorder: " + e.getMessage();
+            LoggerFactory.getLogger(BackorderForm.class).error(errorMsg, e);
+            Notification.show(errorMsg, 5000, Notification.Position.MIDDLE);
+        } finally {
+            // Always re-enable the save button when done
+            saveInProgress = false;
+            save.setEnabled(true);
         }
     }
     
-    public void setBackorder(BackorderFormData backorderFormData) {
-        this.backorderFormData = backorderFormData;
-        binder.readBean(backorderFormData);
+    /**
+     * Resets the form to its initial state
+     */
+    public void resetForm() {
+        LoggerFactory.getLogger(BackorderForm.class).debug("Resetting form");
+        this.backorderFormData = new BackorderFormData();
+        binder.readBean(this.backorderFormData);
+        customer.clear();
         updateItemsGrid();
+        LoggerFactory.getLogger(BackorderForm.class).debug("Form reset complete");
+    }
+    
+    /**
+     * Sets the backorder data to be edited in the form
+     * @param backorderFormData The backorder data to edit
+     */
+    public void setBackorder(BackorderFormData backorderFormData) {
+        if (backorderFormData == null) {
+            LoggerFactory.getLogger(BackorderForm.class).debug("Setting null backorder data, resetting form");
+            resetForm();
+            return;
+        }
+        
+        LoggerFactory.getLogger(BackorderForm.class).debug("Setting backorder data - ID: {}, Order #: {}", 
+            backorderFormData.getId(), backorderFormData.getOrderNumber());
+            
+        this.backorderFormData = backorderFormData;
+        
+        try {
+            // Read the bean data into the form
+            binder.readBean(backorderFormData);
+            
+            // Explicitly set the customer in the ComboBox
+            if (backorderFormData.getCustomer() != null) {
+                LoggerFactory.getLogger(BackorderForm.class).debug("Setting customer in ComboBox - ID: {}, Name: {} {}", 
+                    backorderFormData.getCustomer().getId(),
+                    backorderFormData.getCustomer().getFirstName(),
+                    backorderFormData.getCustomer().getLastName());
+                    
+                customer.setValue(backorderFormData.getCustomer());
+            } else {
+                LoggerFactory.getLogger(BackorderForm.class).debug("No customer to set in ComboBox");
+                customer.clear();
+            }
+            
+            // Update the items grid
+            updateItemsGrid();
+            
+            LoggerFactory.getLogger(BackorderForm.class).debug("Finished setting backorder data");
+        } catch (Exception e) {
+            LoggerFactory.getLogger(BackorderForm.class).error("Error setting backorder data", e);
+            Notification.show("Error loading backorder data", 5000, Notification.Position.MIDDLE);
+        }
     }
     
     // Event classes

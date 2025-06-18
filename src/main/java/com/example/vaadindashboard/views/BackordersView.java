@@ -41,6 +41,9 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 
+import java.util.stream.Collectors;
+import org.springframework.beans.BeanUtils;
+
 /**
  * A sample Vaadin view class.
  * <p>
@@ -197,25 +200,44 @@ public class BackordersView extends VerticalLayout {
      * @param isNew Whether this is expected to be a new backorder
      * @return The found or created backorder
      */
+    /**
+     * Finds an existing backorder by ID or order number, or creates a new one if not found.
+     * This helps prevent duplicate backorders from being created.
+     * @param formData The form data containing the backorder information
+     * @param isNew Whether this is expected to be a new backorder
+     * @return The found or created backorder
+     */
     private Backorder findOrCreateBackorder(BackorderFormData formData, boolean isNew) {
-        if (isNew) {
-            logger.debug("Creating new backorder");
-            return new Backorder();
+        // If we have an ID, try to find by ID first
+        if (formData.getId() != null) {
+            Backorder existingById = inMemoryBackorders.stream()
+                .filter(b -> b.getId() != null && b.getId().equals(formData.getId()))
+                .findFirst()
+                .orElse(null);
+            
+            if (existingById != null) {
+                logger.debug("Found existing backorder by ID: {}", existingById.getId());
+                return existingById;
+            }
         }
         
-        // Find existing backorder by ID
-        Backorder backorder = inMemoryBackorders.stream()
-            .filter(b -> b.getId() != null && b.getId().equals(formData.getId()))
-            .findFirst()
-            .orElse(null);
-        
-        if (backorder == null) {
-            logger.warn("Backorder with ID {} not found, creating new one", formData.getId());
-            return new Backorder();
+        // If we have an order number, try to find by order number
+        if (formData.getOrderNumber() != null && !formData.getOrderNumber().isEmpty()) {
+            Backorder existingByOrderNumber = inMemoryBackorders.stream()
+                .filter(b -> formData.getOrderNumber().equals(b.getOrderNumber()))
+                .findFirst()
+                .orElse(null);
+                
+            if (existingByOrderNumber != null) {
+                logger.debug("Found existing backorder by order number: {}", formData.getOrderNumber());
+                return existingByOrderNumber;
+            }
         }
         
-        logger.debug("Found existing backorder with ID: {}", backorder.getId());
-        return backorder;
+        // If we get here, create a new backorder
+        logger.debug("Creating new backorder with order number: {}", 
+            formData.getOrderNumber() != null ? formData.getOrderNumber() : "[no order number]");
+        return new Backorder();
     }
     
     private void configureForm() {
@@ -285,8 +307,26 @@ public class BackordersView extends VerticalLayout {
      */
     // Package-private for testing
     void saveBackorder(BackorderForm.SaveEvent event) {
-        logger.info("Starting to save backorder");
+        // Log thread and event details to help track duplicate saves
+        logger.info("=== Starting to save backorder. Thread: {} ===", Thread.currentThread().getName());
+        
+        // Log the stack trace to see where the save is being triggered from
+        logger.debug("Save event triggered from:", new Exception("Save event stack trace"));
+        
         BackorderFormData formData = event.getBackorderFormData();
+        logger.info("Processing backorder form data - ID: {}, Order #: {}", 
+            formData.getId() != null ? formData.getId() : "[NEW]", 
+            formData.getOrderNumber());
+        
+        // Log current state of in-memory backorders for debugging
+        logger.debug("Current in-memory backorders ({}): {}", 
+            inMemoryBackorders.size(),
+            inMemoryBackorders.stream()
+                .map(b -> String.format("%s (ID: %s, #%s)", 
+                    b.getCustomer() != null ? b.getCustomer().toString() : "No Customer", 
+                    b.getId(), 
+                    b.getOrderNumber()))
+                .collect(Collectors.joining(", ", "[", "]")));
         
         try {
             // Validate the form data before processing
@@ -298,6 +338,38 @@ public class BackordersView extends VerticalLayout {
             final Backorder backorder = findOrCreateBackorder(formData, isNew);
             final boolean isEffectivelyNew = backorder.getId() == null; // Check if it's actually new after lookup
             
+            logger.info("Backorder - isNew: {}, isEffectivelyNew: {}, ID: {}, Order #: {}", 
+                isNew, isEffectivelyNew, 
+                backorder.getId() != null ? backorder.getId() : "[NEW]",
+                backorder.getOrderNumber() != null ? backorder.getOrderNumber() : "[NO NUMBER]");
+            
+            // Check for potential duplicate backorders
+            if (isEffectivelyNew) {
+                // For new backorders, check if one with the same order number already exists
+                inMemoryBackorders.stream()
+                    .filter(b -> b.getOrderNumber() != null && b.getOrderNumber().equals(formData.getOrderNumber()))
+                    .findFirst()
+                    .ifPresent(duplicate -> {
+                        String msg = String.format("WARNING: Found existing backorder with same order number #%s (ID: %s). " +
+                            "This could indicate a duplicate save event.", 
+                            duplicate.getOrderNumber(), duplicate.getId());
+                        logger.warn(msg);
+                        Notification.show("Warning: An order with this number already exists. Please verify the order details.", 
+                            5000, Notification.Position.MIDDLE);
+                    });
+            }
+            
+            // Make a copy of the current state for logging
+            Backorder originalBackorder = null;
+            if (!isEffectivelyNew) {
+                try {
+                    originalBackorder = new Backorder();
+                    BeanUtils.copyProperties(originalBackorder, backorder);
+                } catch (Exception e) {
+                    logger.warn("Could not create backup of backorder for logging", e);
+                }
+            }
+            
             // Update backorder fields
             backorder.setOrderNumber(formData.getOrderNumber());
             backorder.setCustomer(formData.getCustomer());
@@ -305,8 +377,19 @@ public class BackordersView extends VerticalLayout {
             backorder.setStatus(formData.getStatus());
             
             // Clear existing items if any
-            logger.debug("Clearing {} existing items from backorder", backorder.getItems().size());
-            backorder.getItems().clear();
+            int existingItemCount = backorder.getItems() != null ? backorder.getItems().size() : 0;
+            logger.debug("Clearing {} existing items from backorder", existingItemCount);
+            if (backorder.getItems() != null) {
+                backorder.getItems().clear();
+            } else {
+                backorder.setItems(new ArrayList<>());
+            }
+            
+            // Log before and after state for debugging
+            if (originalBackorder != null) {
+                logger.debug("Original backorder state: {}", originalBackorder);
+                logger.debug("Updated backorder state: {}", backorder);
+            }
             
             // Add new items using the helper method to maintain bidirectional relationship
             if (formData.getItems() != null) {
@@ -340,21 +423,30 @@ public class BackordersView extends VerticalLayout {
                     .orElse(0L);
                 backorder.setId(maxId + 1);
                 inMemoryBackorders.add(backorder);
-                logger.info("Created new backorder with ID: {} and {} items", 
-                    backorder.getId(), backorder.getItems().size());
+                logger.info("Created new backorder with ID: {} and {} items. Order #: {}", 
+                    backorder.getId(), backorder.getItems().size(), backorder.getOrderNumber());
             } else {
-                logger.info("Updated backorder with ID: {} (now has {} items)", 
-                    backorder.getId(), backorder.getItems().size());
+                logger.info("Updated backorder with ID: {} (now has {} items). Order #: {}", 
+                    backorder.getId(), backorder.getItems().size(), backorder.getOrderNumber());
             }
+            
+            // Log the current state of in-memory backorders
+            logger.debug("Current backorders in memory ({}):", inMemoryBackorders.size());
+            inMemoryBackorders.forEach(b -> 
+                logger.debug("  - ID: {}, Order #: {}, Items: {}", 
+                    b.getId(), b.getOrderNumber(), b.getItems().size()));
             
             // Update UI
             updateList();
-            formDialog.close();
             
             // Show success notification
             String message = String.format("Backorder #%s saved successfully", backorder.getOrderNumber());
             Notification.show(message, 3000, Notification.Position.TOP_END);
             logger.info("Backorder saved successfully: {}", backorder);
+            
+            // Close the dialog and reset the form
+            formDialog.close();
+            backorderForm.resetForm();
             
         } catch (IllegalArgumentException e) {
             // Validation error - show user-friendly message
