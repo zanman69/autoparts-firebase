@@ -1,10 +1,15 @@
 package com.example.vaadindashboard.model;
 
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import java.math.BigDecimal;
+import java.util.Objects;
 
-@Data
+@Getter
+@Setter
+@ToString(exclude = {"backorder", "product"})
 @Entity
 @Table(name = "backorder_items")
 public class BackorderItem {
@@ -29,5 +34,21 @@ public class BackorderItem {
     // Calculate the total price for this line item
     public BigDecimal getTotalPrice() {
         return unitPrice.multiply(BigDecimal.valueOf(quantity));
+    }
+    
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        BackorderItem that = (BackorderItem) o;
+        return quantity == that.quantity &&
+               Objects.equals(id, that.id) &&
+               Objects.equals(product, that.product) &&
+               Objects.equals(unitPrice, that.unitPrice);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, product, quantity, unitPrice);
     }
 }

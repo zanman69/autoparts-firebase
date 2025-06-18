@@ -1,12 +1,17 @@
 package com.example.vaadindashboard.model;
 
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
-@Data
+@Getter
+@Setter
+@ToString(exclude = "items")
 @Entity
 @Table(name = "backorders")
 public class Backorder {
@@ -44,5 +49,21 @@ public class Backorder {
     
     public int getTotalItems() {
         return items.stream().mapToInt(BackorderItem::getQuantity).sum();
+    }
+    
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        Backorder backorder = (Backorder) o;
+        return Objects.equals(id, backorder.id) &&
+               Objects.equals(orderNumber, backorder.orderNumber) &&
+               Objects.equals(orderDate, backorder.orderDate) &&
+               status == backorder.status;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, orderNumber, orderDate, status);
     }
 }
