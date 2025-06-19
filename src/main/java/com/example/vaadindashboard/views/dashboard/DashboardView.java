@@ -15,13 +15,11 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
-import com.vaadin.flow.router.RouteAlias;
 import jakarta.annotation.security.PermitAll;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @PageTitle("Dashboard | Auto Parts Management")
 @Route(value = "dashboard", layout = MainLayout.class)
-@RouteAlias(value = "", layout = MainLayout.class)
 @PermitAll
 public class DashboardView extends VerticalLayout {
     
@@ -199,7 +197,16 @@ public class DashboardView extends VerticalLayout {
         
         // Status indicator
         Div indicator = new Div();
-        indicator.addClassName("activity-indicator " + type);
+        // Sanitize the type to create a valid class name
+        String typeClass = type.toLowerCase()
+            .replaceAll("[^a-z0-9-]", "-")
+            .replaceAll("\\s+", "-")
+            .replaceAll("--+", "-")
+            .replaceAll("^-|-$|\s+", "");
+        indicator.addClassName("activity-indicator");
+        if (!typeClass.isEmpty()) {
+            indicator.addClassName(typeClass);
+        }
         indicator.getStyle()
             .set("width", "8px")
             .set("height", "8px")
