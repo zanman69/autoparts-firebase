@@ -9,8 +9,12 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.PageTitle;
@@ -44,197 +48,204 @@ public class DashboardView extends VerticalLayout {
         header.addClassName("dashboard-header");
         header.setWidthFull();
         header.setPadding(true);
+        header.setSpacing(true);
         header.setAlignItems(Alignment.CENTER);
+        header.setJustifyContentMode(JustifyContentMode.BETWEEN);
         
-        // Left side - Title
+        // Left side - Title and breadcrumb
         VerticalLayout titleLayout = new VerticalLayout();
         titleLayout.setPadding(false);
         titleLayout.setSpacing(false);
         
-        H2 title = new H2("Dashboard");
-        title.addClassName("dashboard-title");
-        title.getStyle()
-            .set("margin", "0")
-            .set("font-size", "var(--lumo-font-size-xxl)")
-            .set("font-weight", "600");
-            
-        Span subtitle = new Span("Welcome back! Here's what's happening with your inventory.");
-        subtitle.addClassName("dashboard-subtitle");
-        subtitle.getStyle()
-            .set("font-size", "var(--lumo-font-size-s)")
+        // Breadcrumb
+        HorizontalLayout breadcrumb = new HorizontalLayout();
+        breadcrumb.setSpacing(true);
+        breadcrumb.setAlignItems(Alignment.CENTER);
+        breadcrumb.add(
+            new Span("Home"),
+            new Icon(VaadinIcon.CHEVRON_RIGHT),
+            new Span("Dashboard")
+        );
+        breadcrumb.getStyle().set("font-size", "var(--lumo-font-size-s)")
             .set("color", "var(--lumo-secondary-text-color)");
-            
-        titleLayout.add(title, subtitle);
+        
+        // Main title
+        H2 title = new H2("Dashboard");
+        title.getStyle().set("margin", "0");
+        
+        titleLayout.add(breadcrumb, title);
         
         // Right side - Actions
         HorizontalLayout actions = new HorizontalLayout();
         actions.setSpacing(true);
         actions.setAlignItems(Alignment.CENTER);
         
-        Button refreshBtn = new Button("Refresh", VaadinIcon.REFRESH.create());
+        // Add refresh button
+        Button refreshBtn = new Button("Refresh", new Icon(VaadinIcon.REFRESH));
         refreshBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
         refreshBtn.addClickListener(e -> UI.getCurrent().getPage().reload());
         
-        Button newBackorderBtn = new Button("New Backorder", VaadinIcon.PLUS.create());
-        newBackorderBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        newBackorderBtn.addClickListener(e -> {
-            // Navigate to new backorder page
-            UI.getCurrent().navigate("backorders/new");
-        });
+        actions.add(refreshBtn);
         
-        actions.add(refreshBtn, newBackorderBtn);
-        
-        // Add to header
-        header.expand(titleLayout);
         header.add(titleLayout, actions);
-        
         return header;
     }
     
     private Component createDashboardContent() {
         VerticalLayout content = new VerticalLayout();
         content.addClassName("dashboard-content");
+        content.setSizeFull();
         content.setPadding(true);
         content.setSpacing(true);
-        content.setSizeFull();
         
-        // Add metric cards
-    //    MetricCards metricCards = new MetricCards(backorderService, partService);
-//content.add(metricCards);
+        // Add stats cards
+        content.add(createStatsCards());
         
-        // Add charts and recent activity in a row
-        HorizontalLayout chartsRow = new HorizontalLayout();
-        chartsRow.addClassName("charts-row");
-        chartsRow.setWidthFull();
-        chartsRow.setSpacing(true);
-        chartsRow.setAlignItems(Alignment.STRETCH);
+        // Add main content area
+        HorizontalLayout mainContent = new HorizontalLayout();
+        mainContent.addClassName("main-content");
+        mainContent.setSizeFull();
+        mainContent.setSpacing(true);
         
-        // Charts section (takes 2/3 width)
-        Div chartsSection = new Div();
-        chartsSection.addClassName("charts-section");
-        chartsSection.getStyle()
-            .set("flex", "2")
-            .set("min-width", "0");
+        // Left side - Placeholder for recent orders
+        VerticalLayout recentOrders = new VerticalLayout();
+        recentOrders.addClassName("recent-orders");
+        recentOrders.setPadding(true);
+        recentOrders.setSpacing(true);
+        recentOrders.getStyle()
+            .set("background", "var(--lumo-base-color)")
+            .set("border-radius", "var(--lumo-border-radius-m)")
+            .set("box-shadow", "var(--lumo-box-shadow-s)")
+            .set("flex", "2");
         
-        // Add charts component
-//InventoryCharts inventoryCharts = new InventoryCharts(partService);
-//        chartsSection.add(inventoryCharts);
+        H3 ordersTitle = new H3("Recent Orders");
+        ordersTitle.getStyle().set("margin", "0 0 1rem 0");
+        recentOrders.add(ordersTitle);
         
-        // Recent activity section (takes 1/3 width)
-        Div activitySection = new Div();
-        activitySection.addClassName("activity-section");
-        activitySection.getStyle()
-            .set("flex", "1")
-            .set("min-width", "0");
+        // Right side - Recent activity
+        VerticalLayout recentActivity = new VerticalLayout();
+        recentActivity.addClassName("recent-activity");
+        recentActivity.setPadding(true);
+        recentActivity.setSpacing(true);
+        recentActivity.getStyle()
+            .set("background", "var(--lumo-base-color)")
+            .set("border-radius", "var(--lumo-border-radius-m)")
+            .set("box-shadow", "var(--lumo-box-shadow-s)")
+            .set("flex", "1");
         
-        // Add recent activity component
-        activitySection.add(createRecentActivity());
+        H3 activityTitle = new H3("Recent Activity");
+        activityTitle.getStyle().set("margin", "0 0 1rem 0");
+        recentActivity.add(activityTitle);
         
-        chartsRow.add(chartsSection, activitySection);
-        chartsRow.expand(chartsSection);
-        
-        content.add(chartsRow);
-        content.setFlexGrow(1, chartsRow);
+        mainContent.add(recentOrders, recentActivity);
+        content.add(mainContent);
+        content.setFlexGrow(1, mainContent);
         
         return content;
     }
     
-    private Component createRecentActivity() {
-        VerticalLayout layout = new VerticalLayout();
-        layout.addClassName("recent-activity");
-        layout.setPadding(true);
-        layout.setSpacing(false);
-        layout.getStyle()
-            .set("background", "var(--lumo-base-color)")
-            .set("border-radius", "var(--lumo-border-radius-l)")
-            .set("box-shadow", "0 1px 2px 0 rgba(0, 0, 0, 0.05)")
-            .set("height", "100%");
+    private Component createStatsCards() {
+        HorizontalLayout statsLayout = new HorizontalLayout();
+        statsLayout.addClassName("stats-cards");
+        statsLayout.setWidthFull();
+        statsLayout.setSpacing(true);
         
-        // Header
-        HorizontalLayout header = new HorizontalLayout();
-        header.setWidthFull();
-        header.setAlignItems(Alignment.CENTER);
-        header.setJustifyContentMode(JustifyContentMode.BETWEEN);
+        // Stat Card 1: Total Orders
+        statsLayout.add(createStatCard(
+            "Total Orders", 
+            "1,287", 
+            "+12.5% from last month", 
+            VaadinIcon.CART, 
+            "var(--lumo-primary-color)",
+            "#e3f2fd"
+        ));
         
-        H2 title = new H2("Recent Activity");
-        title.getStyle()
-            .set("margin", "0")
-            .set("font-size", "var(--lumo-font-size-l)");
-            
-        Button viewAllBtn = new Button("View All", VaadinIcon.ARROW_RIGHT.create());
-        viewAllBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
-        viewAllBtn.getStyle().set("font-size", "var(--lumo-font-size-xs)");
+        // Stat Card 2: Revenue
+        statsLayout.add(createStatCard(
+            "Revenue", 
+            "$28,745", 
+            "+8.2% from last month", 
+            VaadinIcon.MONEY, 
+            "var(--lumo-success-color)",
+            "#e8f5e9"
+        ));
         
-        header.add(title, viewAllBtn);
+        // Stat Card 3: Pending Orders
+        statsLayout.add(createStatCard(
+            "Pending Orders", 
+            "56", 
+            "3 new today", 
+            VaadinIcon.CLOCK, 
+            "var(--lumo-warning-color)",
+            "#fff8e1"
+        ));
         
-        // Activity items (placeholder)
-        VerticalLayout activityItems = new VerticalLayout();
-        activityItems.setPadding(false);
-        activityItems.setSpacing(true);
+        // Stat Card 4: Low Stock Items
+        statsLayout.add(createStatCard(
+            "Low Stock", 
+            "24", 
+            "5 need reorder", 
+            VaadinIcon.WARNING, 
+            "var(--lumo-error-color)",
+            "#ffebee"
+        ));
         
-        // Add sample activity items
-        activityItems.add(
-            createActivityItem("New backorder #BO-2023-0452", "5 min ago", "pending"),
-            createActivityItem("Low stock alert: Brake Pads", "1 hour ago", "warning"),
-            createActivityItem("Shipment received: Oil Filters (50 units)", "3 hours ago", "success"),
-            createActivityItem("New supplier added: Global Auto Parts", "Yesterday", "info")
-        );
-        
-        layout.add(header, activityItems);
-        layout.setFlexGrow(1, activityItems);
-        
-        return layout;
+        return statsLayout;
     }
     
-    private Component createActivityItem(String text, String time, String type) {
-        HorizontalLayout item = new HorizontalLayout();
-        item.setSpacing(true);
-        item.setAlignItems(Alignment.START);
-        item.getStyle()
-            .set("padding", "var(--lumo-space-s)")
+    private Component createStatCard(String title, String value, String description, 
+                                   VaadinIcon icon, String iconColor, String iconBg) {
+        VerticalLayout card = new VerticalLayout();
+        card.addClassName("stat-card");
+        card.setPadding(true);
+        card.setSpacing(true);
+        card.getStyle()
+            .set("background", "var(--lumo-base-color)")
             .set("border-radius", "var(--lumo-border-radius-m)")
-            .set("background", "var(--lumo-contrast-5pct)");
+            .set("box-shadow", "var(--lumo-box-shadow-s)")
+            .set("flex", "1")
+            .set("min-width", "200px");
         
-        // Status indicator
-        Div indicator = new Div();
-        // Sanitize the type to create a valid class name
-        String typeClass = type.toLowerCase()
-            .replaceAll("[^a-z0-9-]", "-")
-            .replaceAll("\\s+", "-")
-            .replaceAll("--+", "-")
-            .replaceAll("^-|-$|\s+", "");
-        indicator.addClassName("activity-indicator");
-        if (!typeClass.isEmpty()) {
-            indicator.addClassName(typeClass);
-        }
-        indicator.getStyle()
-            .set("width", "8px")
-            .set("height", "8px")
+        // Icon with background
+        Div iconContainer = new Div();
+        iconContainer.addClassName("stat-icon");
+        iconContainer.getStyle()
+            .set("display", "flex")
+            .set("align-items", "center")
+            .set("justify-content", "center")
+            .set("width", "48px")
+            .set("height", "48px")
             .set("border-radius", "50%")
-            .set("margin-top", "var(--lumo-space-xs)")
-            .set("flex-shrink", "0");
+            .set("background", iconBg);
         
-        // Content
-        VerticalLayout content = new VerticalLayout();
-        content.setSpacing(false);
-        content.setPadding(false);
+        Icon statIcon = icon.create();
+        statIcon.setSize("24px");
+        statIcon.setColor(iconColor);
+        iconContainer.add(statIcon);
         
-        Span textSpan = new Span(text);
-        textSpan.getStyle()
+        // Title
+        Span titleSpan = new Span(title);
+        titleSpan.getStyle()
             .set("font-size", "var(--lumo-font-size-s)")
-            .set("line-height", "1.4");
-            
-        Span timeSpan = new Span(time);
-        timeSpan.addClassName("activity-time");
-        timeSpan.getStyle()
+            .set("color", "var(--lumo-secondary-text-color)")
+            .set("margin", "0");
+        
+        // Value
+        H3 valueSpan = new H3(value);
+        valueSpan.getStyle()
+            .set("font-size", "var(--lumo-font-size-xxl)")
+            .set("font-weight", "600")
+            .set("margin", "4px 0 0 0");
+        
+        // Description
+        Span descSpan = new Span(description);
+        descSpan.getStyle()
             .set("font-size", "var(--lumo-font-size-xs)")
-            .set("color", "var(--lumo-secondary-text-color)");
-            
-        content.add(textSpan, timeSpan);
+            .set("color", "var(--lumo-tertiary-text-color)");
         
-        item.add(indicator, content);
-        item.expand(content);
+        card.add(iconContainer, titleSpan, valueSpan, descSpan);
+        card.setFlexGrow(1, valueSpan);
         
-        return item;
+        return card;
     }
 }
