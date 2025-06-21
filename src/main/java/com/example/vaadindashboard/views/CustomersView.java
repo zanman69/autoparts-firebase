@@ -3,33 +3,50 @@ package com.example.vaadindashboard.views;
 import com.example.vaadindashboard.model.Customer;
 import com.example.vaadindashboard.service.CustomerService;
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.combobox.MultiSelectComboBox;
+import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
+import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
+import com.vaadin.flow.component.grid.HeaderRow;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.textfield.EmailField;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.data.binder.Binder;
+import com.vaadin.flow.data.binder.ValidationException;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.security.PermitAll;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.*;
 
 @PageTitle("Customers | Dashboard")
 @Route(value = "customers", layout = MainLayout.class)
+@PermitAll
 public class CustomersView extends VerticalLayout {
     
     private final CustomerService customerService;
     private final Grid<Customer> grid = new Grid<>(Customer.class, false);
     private final TextField searchField = new TextField();
-    private final Map<String, Grid.Column<Customer>> columnMap = new HashMap<>();
+    private final Button newCustomerBtn = new Button("New Customer", new Icon(VaadinIcon.PLUS));
+    private final Button deleteSelectedBtn = new Button("Delete Selected", new Icon(VaadinIcon.TRASH));
+    private final Map<String, Grid.Column<Customer>> columnMap = new LinkedHashMap<>();
     private final Set<String> visibleColumns = new HashSet<>();
+    private final Set<Customer> selectedCustomers = new HashSet<>();
     
     // Default visible columns
     private static final Set<String> DEFAULT_VISIBLE_COLUMNS = Set.of(
@@ -95,8 +112,16 @@ public class CustomersView extends VerticalLayout {
         // Add all columns to be visible by default
         visibleColumns.addAll(DEFAULT_VISIBLE_COLUMNS);
         
+        // Configure buttons
+        newCustomerBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        newCustomerBtn.addClickListener(e -> showCustomerForm(new Customer()));
+        
+        deleteSelectedBtn.addThemeVariants(ButtonVariant.LUMO_ERROR, ButtonVariant.LUMO_TERTIARY);
+        deleteSelectedBtn.setEnabled(false);
+        deleteSelectedBtn.addClickListener(e -> confirmDeleteSelected());
+        
         // Add components to toolbar
-        toolbar.add(searchField, columnSelector);
+        toolbar.add(searchField, columnSelector, newCustomerBtn, deleteSelectedBtn);
         toolbar.setFlexGrow(1, searchField);
         
         return toolbar;
@@ -106,6 +131,30 @@ public class CustomersView extends VerticalLayout {
         grid.setSizeFull();
         grid.addThemeVariants(GridVariant.LUMO_ROW_STRIPES);
         grid.setPageSize(20);
+        grid.setSelectionMode(Grid.SelectionMode.MULTI);
+        
+        // Add checkbox column for selection
+        grid.addComponentColumn(customer -> {
+            Checkbox checkbox = new Checkbox();
+            checkbox.addValueChangeListener(e -> {
+                if (e.getValue()) {
+                    selectedCustomers.add(customer);
+                } else {
+                    selectedCustomers.remove(customer);
+                }
+                updateDeleteButtonState();
+            });
+            // Set initial checked state
+            checkbox.setValue(selectedCustomers.contains(customer));
+            return checkbox;
+        }).setWidth("60px").setFlexGrow(0);
+        
+        // Add selection listener to the grid
+        grid.asMultiSelect().addSelectionListener(event -> {
+            selectedCustomers.clear();
+            selectedCustomers.addAll(event.getAllSelectedItems());
+            updateDeleteButtonState();
+        });
         
         // Configure columns
         columnMap.put("id", grid.addColumn(Customer::getId)
@@ -133,6 +182,19 @@ public class CustomersView extends VerticalLayout {
             .setSortable(true)
             .setKey("phone"));
             
+        // Add action column with edit and delete buttons
+        columnMap.put("actions", grid.addComponentColumn(customer -> {
+            Button editBtn = new Button(new Icon(VaadinIcon.EDIT));
+            editBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+            editBtn.addClickListener(e -> showCustomerForm(customer));
+            
+            Button deleteBtn = new Button(new Icon(VaadinIcon.TRASH));
+            deleteBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_ERROR);
+            deleteBtn.addClickListener(e -> confirmDelete(customer));
+            
+            return new HorizontalLayout(editBtn, deleteBtn);
+        }).setWidth("120px").setFlexGrow(0));
+            
         // Set initial column visibility
         updateColumnVisibility();
     }
@@ -147,12 +209,151 @@ public class CustomersView extends VerticalLayout {
         String searchTerm = searchField.getValue();
         List<Customer> customers;
         
-        if (searchTerm == null || searchTerm.trim().isEmpty()) {
+        if (StringUtils.isBlank(searchTerm)) {
             customers = customerService.findAll();
         } else {
             customers = customerService.search(searchTerm);
         }
         
         grid.setItems(customers);
+        selectedCustomers.clear();
+        updateDeleteButtonState();
+    }
+    
+    private void updateDeleteButtonState() {
+        deleteSelectedBtn.setEnabled(!selectedCustomers.isEmpty());
+    }
+    
+    private void showCustomerForm(Customer customer) {
+        Dialog dialog = new Dialog();
+        dialog.setCloseOnEsc(true);
+        dialog.setCloseOnOutsideClick(false);
+        
+        boolean isNew = customer.getId() == null;
+        dialog.setHeaderTitle((isNew ? "New" : "Edit") + " Customer");
+        
+        // Create form fields
+        TextField firstNameField = new TextField("First Name");
+        firstNameField.setRequired(true);
+        firstNameField.setWidthFull();
+        
+        TextField lastNameField = new TextField("Last Name");
+        lastNameField.setRequired(true);
+        lastNameField.setWidthFull();
+        
+        EmailField emailField = new EmailField("Email");
+        emailField.setRequired(true);
+        emailField.setWidthFull();
+        
+        TextField phoneField = new TextField("Phone");
+        phoneField.setWidthFull();
+        
+        // Create form layout
+        VerticalLayout formLayout = new VerticalLayout(
+            firstNameField, lastNameField, emailField, phoneField
+        );
+        formLayout.setPadding(false);
+        formLayout.setSpacing(true);
+        
+        // Bind form to customer
+        Binder<Customer> binder = new Binder<>(Customer.class);
+        binder.forField(firstNameField)
+            .asRequired("First name is required")
+            .bind(Customer::getFirstName, Customer::setFirstName);
+            
+        binder.forField(lastNameField)
+            .asRequired("Last name is required")
+            .bind(Customer::getLastName, Customer::setLastName);
+            
+        binder.forField(emailField)
+            .asRequired("Valid email is required")
+            .withValidator(email -> !customerService.existsByEmail(email) || 
+                (customer.getId() != null && email.equals(customer.getEmail())), 
+                "Email already in use")
+            .bind(Customer::getEmail, Customer::setEmail);
+            
+        binder.forField(phoneField)
+            .bind(Customer::getPhone, Customer::setPhone);
+        
+        // Set initial values
+        binder.readBean(customer);
+        
+        // Save button
+        Button saveButton = new Button("Save", e -> {
+            try {
+                binder.writeBean(customer);
+                customerService.save(customer);
+                showNotification("Customer " + (isNew ? "created" : "updated") + " successfully");
+                dialog.close();
+                updateList();
+            } catch (ValidationException ex) {
+                // Validation errors will be shown on the fields
+            }
+        });
+        saveButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        
+        // Cancel button
+        Button cancelButton = new Button("Cancel", e -> dialog.close());
+        
+        // Add buttons to footer
+        HorizontalLayout buttons = new HorizontalLayout(saveButton, cancelButton);
+        buttons.setJustifyContentMode(FlexComponent.JustifyContentMode.END);
+        buttons.setWidthFull();
+        
+        dialog.add(formLayout, buttons);
+        dialog.open();
+    }
+    
+    private void confirmDelete(Customer customer) {
+        ConfirmDialog dialog = new ConfirmDialog();
+        dialog.setHeader("Delete Customer");
+        dialog.setText("Are you sure you want to delete " + customer.getFullName() + "?");
+        
+        dialog.setCancelable(true);
+        dialog.setConfirmText("Delete");
+        dialog.setConfirmButtonTheme("error primary");
+        
+        dialog.addConfirmListener(e -> {
+            customerService.deleteById(customer.getId());
+            showNotification("Customer deleted successfully");
+            updateList();
+        });
+        
+        dialog.open();
+    }
+    
+    private void confirmDeleteSelected() {
+        if (selectedCustomers.isEmpty()) return;
+        
+        ConfirmDialog dialog = new ConfirmDialog();
+        dialog.setHeader("Delete Selected Customers");
+        
+        if (selectedCustomers.size() == 1) {
+            dialog.setText("Are you sure you want to delete the selected customer?");
+        } else {
+            dialog.setText("Are you sure you want to delete " + selectedCustomers.size() + " selected customers?");
+        }
+        
+        dialog.setCancelable(true);
+        dialog.setConfirmText("Delete");
+        dialog.setConfirmButtonTheme("error primary");
+        
+        dialog.addConfirmListener(e -> {
+            selectedCustomers.forEach(customer -> 
+                customerService.deleteById(customer.getId())
+            );
+            showNotification(selectedCustomers.size() + " customer(s) deleted successfully");
+            selectedCustomers.clear();
+            updateList();
+        });
+        
+        dialog.open();
+    }
+    
+    private void showNotification(String message) {
+        Notification notification = new Notification(message, 3000);
+        notification.addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+        notification.setPosition(Notification.Position.TOP_END);
+        notification.open();
     }
 }

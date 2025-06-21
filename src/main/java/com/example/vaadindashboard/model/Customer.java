@@ -8,7 +8,8 @@ import lombok.Data;
 @Table(name = "wp_zbs_contacts")
 public class Customer {
     @Id
-    @Column(name = "ID")
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "ID", nullable = false, insertable = false, updatable = false, columnDefinition = "BIGINT UNSIGNED")
     private Long id;
     
     @Column(name = "zbsc_fname", nullable = false)

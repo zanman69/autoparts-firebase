@@ -13,6 +13,7 @@
             "request": "launch",
             "mainClass": "com.example.vaadindashboard.VaadinDashboardApplication",
             "projectName": "vaadin-dashboard",
+            "preLaunchTask": "maven-clean",
             "args": ""
         },
         {
@@ -23,7 +24,15 @@
             "console": "internalConsole",
             "mainClass": "com.example.vaadindashboard.VaadinDashboardApplication",
             "projectName": "vaadin-dashboard",
+            "preLaunchTask": "maven-clean",
             "args": ""
+        }
+    ],
+    "tasks": [
+        {
+            "label": "maven-clean",
+            "type": "shell",
+            "command": "mvn clean"
         }
     ]
 }
