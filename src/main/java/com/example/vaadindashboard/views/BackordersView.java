@@ -1,11 +1,15 @@
 package com.example.vaadindashboard.views;
 
+import java.util.Optional;
+import java.util.Arrays;
+
 import com.example.vaadindashboard.components.BackorderForm;
 import com.example.vaadindashboard.util.BackorderValidator;
 import com.example.vaadindashboard.dto.BackorderFormData;
 import com.example.vaadindashboard.model.Backorder;
 import com.example.vaadindashboard.model.BackorderItem;
 import com.example.vaadindashboard.model.OrderStatus;
+import com.example.vaadindashboard.service.BackorderService;
 import com.example.vaadindashboard.service.CustomerService;
 import com.example.vaadindashboard.service.ProductService;
 import com.vaadin.flow.component.Component;
@@ -25,6 +29,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
@@ -57,12 +62,12 @@ import org.springframework.beans.BeanUtils;
 public class BackordersView extends VerticalLayout {
     private static final Logger logger = LoggerFactory.getLogger(BackordersView.class);
 
-    // In-memory storage for backorders
-    private static final List<Backorder> inMemoryBackorders = new ArrayList<>();
+    // Backorder service for database operations
+    private final BackorderService backorderService;
     
     // Package-private getter for testing
-    List<Backorder> getInMemoryBackorders() {
-        return inMemoryBackorders;
+    List<Backorder> getBackorders() {
+        return backorderService.findAll();
     }
     
     private final CustomerService customerService;
@@ -77,9 +82,10 @@ public class BackordersView extends VerticalLayout {
     private BackorderForm backorderForm;
 
     @Autowired
-    public BackordersView(CustomerService customerService, ProductService productService) {
+    public BackordersView(CustomerService customerService, ProductService productService, BackorderService backorderService) {
         this.customerService = customerService;
         this.productService = productService;
+        this.backorderService = backorderService;
 
         setSizeFull();
         setPadding(true);
@@ -115,10 +121,24 @@ public class BackordersView extends VerticalLayout {
         searchField.setValueChangeMode(ValueChangeMode.LAZY);
         searchField.addValueChangeListener(e -> updateList());
         
-        // Status filter
-        statusFilter.setItems("All", "PENDING", "PROCESSING", "FULFILLED", "CANCELLED");
+        // Status filter with all enum values
+        List<String> statusItems = new ArrayList<>();
+        statusItems.add("All");
+        statusItems.addAll(Arrays.stream(OrderStatus.values())
+            .map(OrderStatus::name)
+            .collect(Collectors.toList()));
+            
+        statusFilter.setItems(statusItems);
         statusFilter.setValue("All");
-        statusFilter.addValueChangeListener(e -> updateList());
+        statusFilter.setPlaceholder("Filter by status");
+        statusFilter.setClearButtonVisible(true);
+        statusFilter.setWidth("150px");
+        
+        // Add a value change listener that forces a complete refresh
+        statusFilter.addValueChangeListener(e -> {
+            logger.debug("Status filter changed to: {}", e.getValue());
+            updateList();
+        });
         
         // New backorder button
         newBackorderBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
@@ -135,8 +155,17 @@ public class BackordersView extends VerticalLayout {
             .setHeader("Order #")
             .setSortable(true);
             
-        grid.addColumn(backorder -> backorder.getCustomer() != null ? 
-                backorder.getCustomer().getFullName() : "")
+        // Safely handle customer name with null check
+        grid.addColumn(backorder -> {
+                try {
+                    return backorder.getCustomer() != null ? 
+                           backorder.getCustomer().getFullName() : "No Customer";
+                } catch (Exception e) {
+                    logger.warn("Error getting customer name for backorder {}: {}", 
+                        backorder.getId(), e.getMessage());
+                    return "Error loading customer";
+                }
+            })
             .setHeader("Customer")
             .setSortable(true);
             
@@ -149,8 +178,17 @@ public class BackordersView extends VerticalLayout {
             .setHeader("Status")
             .setSortable(true);
             
-        grid.addColumn(backorder -> backorder.getItems() != null ? 
-                backorder.getItems().stream().mapToInt(BackorderItem::getQuantity).sum() : 0)
+        // Safely handle items count with null check
+        grid.addColumn(backorder -> {
+                try {
+                    return backorder.getItems() != null ? 
+                           backorder.getItems().size() : 0;
+                } catch (Exception e) {
+                    logger.warn("Error getting items count for backorder {}: {}", 
+                        backorder.getId(), e.getMessage());
+                    return 0;
+                }
+            })
             .setHeader("Items")
             .setSortable(true);
         
@@ -160,6 +198,19 @@ public class BackordersView extends VerticalLayout {
         
         grid.addThemeVariants(GridVariant.LUMO_ROW_STRIPES);
         grid.setHeight("100%");
+        
+        // Add a listener to log any errors that occur during rendering
+        grid.addItemClickListener(event -> {
+            try {
+                // Access the item to ensure it's properly loaded
+                Backorder item = event.getItem();
+                logger.debug("Clicked on backorder: {} - {}", 
+                    item.getOrderNumber(), 
+                    item.getCustomer() != null ? item.getCustomer().getFullName() : "No Customer");
+            } catch (Exception e) {
+                logger.error("Error accessing backorder data: {}", e.getMessage(), e);
+            }
+        });
     }
     
     private HorizontalLayout createActionButtons(Backorder backorder) {
@@ -175,23 +226,86 @@ public class BackordersView extends VerticalLayout {
     }
     
     private void updateList() {
-        String searchTerm = searchField.getValue();
-        String status = statusFilter.getValue();
-        
-        List<Backorder> filteredBackorders = inMemoryBackorders.stream()
-            .filter(backorder -> 
-                (searchTerm == null || searchTerm.isEmpty() || 
-                 (backorder.getOrderNumber() != null && 
-                  backorder.getOrderNumber().toLowerCase().contains(searchTerm.toLowerCase())) ||
-                 (backorder.getCustomer() != null && 
-                  backorder.getCustomer().getFullName() != null &&
-                  backorder.getCustomer().getFullName().toLowerCase().contains(searchTerm.toLowerCase()))) &&
-                (status == null || status.equals("All") || 
-                 (backorder.getStatus() != null && backorder.getStatus().name().equals(status)))
-            )
-            .toList();
+        try {
+            String searchTerm = searchField.getValue();
+            String status = statusFilter.getValue();
             
-        grid.setItems(filteredBackorders);
+            logger.debug("=== Starting updateList() ===");
+            logger.debug("Filters - Search: '{}', Status: '{}'", searchTerm, status);
+            
+            // Fetch backorders based on search term
+            List<Backorder> backorders;
+            if (searchTerm != null && !searchTerm.isEmpty()) {
+                logger.debug("Searching backorders with term: {}", searchTerm);
+                backorders = backorderService.search(searchTerm);
+            } else {
+                logger.debug("Fetching all backorders");
+                backorders = backorderService.findAll();
+            }
+            
+            logger.debug("Fetched {} backorders from database", backorders.size());
+            
+            // Log the IDs of fetched backorders for debugging
+            if (logger.isDebugEnabled() && !backorders.isEmpty()) {
+                String ids = backorders.stream()
+                    .map(b -> String.format("%d (%s)", b.getId(), b.getOrderNumber()))
+                    .collect(Collectors.joining(", "));
+                logger.debug("Backorder IDs: {}", ids);
+            }
+            
+            // Apply status filter if selected and not "All"
+            if (status != null && !status.isEmpty() && !"All".equals(status)) {
+                logger.debug("Filtering backorders by status: {}", status);
+                backorders = backorders.stream()
+                    .filter(backorder -> backorder.getStatus() != null && 
+                                       backorder.getStatus().name().equals(status))
+                    .collect(Collectors.toList());
+                logger.debug("After status filter, {} backorders remain", backorders.size());
+            } else if (status != null && "All".equals(status)) {
+                logger.debug("Showing all backorders (status filter: All)");
+            }
+            
+            // Log detailed information about backorders being set in the grid
+            logger.debug("Setting {} backorders in the grid", backorders.size());
+            if (!backorders.isEmpty()) {
+                logger.debug("Sample backorder being set in grid - ID: {}, Order#: {}, Status: {}", 
+                    backorders.get(0).getId(),
+                    backorders.get(0).getOrderNumber(),
+                    backorders.get(0).getStatus());
+            }
+            
+            // Update the grid with the filtered list
+            grid.setItems(backorders);
+            
+            // Force a complete refresh of the grid
+            grid.getDataProvider().refreshAll();
+            
+            // Log the current state of the grid
+            logger.debug("Grid items set. Grid data provider size: {}", 
+                grid.getDataProvider().size(new Query<>()));
+                
+            // Ensure the grid is properly refreshed in the UI
+            grid.getUI().ifPresent(ui -> ui.access(() -> {
+                grid.getDataProvider().refreshAll();
+                logger.debug("Grid UI refreshed");
+            }));
+            
+            // If the grid is empty, log a warning with more context
+            if (backorders.isEmpty()) {
+                logger.warn("No backorders found matching the current criteria. Search: '{}', Status: '{}'", 
+                    searchTerm != null ? searchTerm : "[none]",
+                    status != null ? status : "[none]");
+            } else {
+                logger.debug("Successfully set {} backorders in the grid", backorders.size());
+            }
+            
+        } catch (Exception e) {
+            logger.error("Error updating backorders list: {}", e.getMessage(), e);
+            Notification.show("Error loading backorders: " + e.getMessage(), 5000, 
+                Notification.Position.MIDDLE);
+        } finally {
+            logger.debug("=== Completed updateList() ===");
+        }
     }
     
     /**
@@ -210,27 +324,19 @@ public class BackordersView extends VerticalLayout {
     private Backorder findOrCreateBackorder(BackorderFormData formData, boolean isNew) {
         // If we have an ID, try to find by ID first
         if (formData.getId() != null) {
-            Backorder existingById = inMemoryBackorders.stream()
-                .filter(b -> b.getId() != null && b.getId().equals(formData.getId()))
-                .findFirst()
-                .orElse(null);
-            
-            if (existingById != null) {
-                logger.debug("Found existing backorder by ID: {}", existingById.getId());
-                return existingById;
+            Optional<Backorder> existing = backorderService.findById(formData.getId());
+            if (existing.isPresent()) {
+                logger.debug("Found existing backorder by ID: {}", existing.get().getId());
+                return existing.get();
             }
         }
         
         // If we have an order number, try to find by order number
         if (formData.getOrderNumber() != null && !formData.getOrderNumber().isEmpty()) {
-            Backorder existingByOrderNumber = inMemoryBackorders.stream()
-                .filter(b -> formData.getOrderNumber().equals(b.getOrderNumber()))
-                .findFirst()
-                .orElse(null);
-                
-            if (existingByOrderNumber != null) {
+            List<Backorder> existing = backorderService.search(formData.getOrderNumber());
+            if (!existing.isEmpty()) {
                 logger.debug("Found existing backorder by order number: {}", formData.getOrderNumber());
-                return existingByOrderNumber;
+                return existing.get(0);
             }
         }
         
@@ -318,16 +424,6 @@ public class BackordersView extends VerticalLayout {
             formData.getId() != null ? formData.getId() : "[NEW]", 
             formData.getOrderNumber());
         
-        // Log current state of in-memory backorders for debugging
-        logger.debug("Current in-memory backorders ({}): {}", 
-            inMemoryBackorders.size(),
-            inMemoryBackorders.stream()
-                .map(b -> String.format("%s (ID: %s, #%s)", 
-                    b.getCustomer() != null ? b.getCustomer().toString() : "No Customer", 
-                    b.getId(), 
-                    b.getOrderNumber()))
-                .collect(Collectors.joining(", ", "[", "]")));
-        
         try {
             // Validate the form data before processing
             logger.debug("Validating backorder form data");
@@ -346,17 +442,15 @@ public class BackordersView extends VerticalLayout {
             // Check for potential duplicate backorders
             if (isEffectivelyNew) {
                 // For new backorders, check if one with the same order number already exists
-                inMemoryBackorders.stream()
-                    .filter(b -> b.getOrderNumber() != null && b.getOrderNumber().equals(formData.getOrderNumber()))
-                    .findFirst()
-                    .ifPresent(duplicate -> {
-                        String msg = String.format("WARNING: Found existing backorder with same order number #%s (ID: %s). " +
-                            "This could indicate a duplicate save event.", 
-                            duplicate.getOrderNumber(), duplicate.getId());
-                        logger.warn(msg);
-                        Notification.show("Warning: An order with this number already exists. Please verify the order details.", 
-                            5000, Notification.Position.MIDDLE);
-                    });
+                List<Backorder> existing = backorderService.search(formData.getOrderNumber());
+                if (!existing.isEmpty()) {
+                    String msg = String.format("WARNING: Found existing backorder with same order number #%s (ID: %s). " +
+                        "This could indicate a duplicate save event.", 
+                        existing.get(0).getOrderNumber(), existing.get(0).getId());
+                    logger.warn(msg);
+                    Notification.show("Warning: An order with this number already exists. Please verify the order details.", 
+                        5000, Notification.Position.MIDDLE);
+                }
             }
             
             // Make a copy of the current state for logging
@@ -415,29 +509,37 @@ public class BackordersView extends VerticalLayout {
                 logger.debug("No items to add to backorder");
             }
             
-            // For new backorders, generate ID and add to the list
-            if (isEffectivelyNew) {
-                long maxId = inMemoryBackorders.stream()
-                    .mapToLong(Backorder::getId)
-                    .max()
-                    .orElse(0L);
-                backorder.setId(maxId + 1);
-                inMemoryBackorders.add(backorder);
-                logger.info("Created new backorder with ID: {} and {} items. Order #: {}", 
-                    backorder.getId(), backorder.getItems().size(), backorder.getOrderNumber());
-            } else {
-                logger.info("Updated backorder with ID: {} (now has {} items). Order #: {}", 
-                    backorder.getId(), backorder.getItems().size(), backorder.getOrderNumber());
+            // Save the backorder using the service
+            logger.debug("About to save backorder: {}", backorder);
+            Backorder savedBackorder = backorderService.save(backorder);
+            logger.info("Backorder saved successfully. ID: {}, Order #: {}", 
+                savedBackorder.getId(), savedBackorder.getOrderNumber());
+            
+            // Log the current filter values before updating the list
+            logger.debug("Current filters - Search: '{}', Status: '{}'", 
+                searchField.getValue(), 
+                statusFilter.getValue());
+                
+            // Clear any active filters that might hide the new backorder
+            boolean wasFiltered = false;
+            if (searchField.getValue() != null && !searchField.getValue().isEmpty()) {
+                logger.debug("Clearing search filter");
+                searchField.clear();
+                wasFiltered = true;
+            }
+            if (statusFilter.getValue() != null && !statusFilter.getValue().isEmpty()) {
+                logger.debug("Clearing status filter");
+                statusFilter.clear();
+                wasFiltered = true;
             }
             
-            // Log the current state of in-memory backorders
-            logger.debug("Current backorders in memory ({}):", inMemoryBackorders.size());
-            inMemoryBackorders.forEach(b -> 
-                logger.debug("  - ID: {}, Order #: {}, Items: {}", 
-                    b.getId(), b.getOrderNumber(), b.getItems().size()));
-            
-            // Update UI
+            // Force a complete refresh of the grid
+            logger.debug("Updating backorders list");
             updateList();
+            
+            if (wasFiltered) {
+                logger.info("Filters were cleared to show the newly saved backorder");
+            }
             
             // Show success notification
             String message = String.format("Backorder #%s saved successfully", backorder.getOrderNumber());
@@ -464,7 +566,7 @@ public class BackordersView extends VerticalLayout {
     
     private Backorder convertToEntity(BackorderFormData formData) {
         Backorder backorder = formData.getId() != null ? 
-            inMemoryBackorders.stream().filter(b -> b.getId().equals(formData.getId())).findFirst().orElse(new Backorder()) : 
+            backorderService.findById(formData.getId()).orElse(new Backorder()) : 
             new Backorder();
             
         backorder.setOrderNumber(formData.getOrderNumber());
@@ -477,27 +579,25 @@ public class BackordersView extends VerticalLayout {
     
     private void deleteBackorderFromForm(BackorderForm.DeleteEvent event) {
         Backorder backorder = convertToEntity(event.getBackorderFormData());
-        inMemoryBackorders.removeIf(b -> b.getId().equals(backorder.getId()));
+        backorderService.deleteById(backorder.getId());
         updateList();
         formDialog.close();
-        Notification.show("Backorder removed from memory. Total backorders: " + inMemoryBackorders.size());
+        Notification.show("Backorder deleted");
     }
     
     private void confirmAndDeleteBackorder(Backorder backorder) {
-        ConfirmDialog dialog = new ConfirmDialog();
-        dialog.setHeader("Delete Backorder");
-        dialog.setText("Are you sure you want to delete backorder " + backorder.getOrderNumber() + "?");
-        dialog.setCancelable(true);
-        dialog.setConfirmText("Delete");
-        dialog.setConfirmButtonTheme("error primary");
-        
-        dialog.addConfirmListener(e -> {
-            inMemoryBackorders.removeIf(b -> b.getId().equals(backorder.getId()));
-            updateList();
-            formDialog.close();
-            Notification.show("Backorder removed from memory. Total backorders: " + inMemoryBackorders.size());
-        });
-        
+        ConfirmDialog dialog = new ConfirmDialog(
+            "Delete Backorder",
+            "Are you sure you want to delete backorder #" + backorder.getOrderNumber() + "?",
+            "Delete",
+            e -> {
+                backorderService.deleteById(backorder.getId());
+                updateList();
+                Notification.show("Backorder deleted");
+            },
+            "Cancel",
+            e -> {}
+        );
         dialog.open();
     }
     

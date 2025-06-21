@@ -22,7 +22,7 @@ public class Backorder {
     @Column(unique = true, nullable = false)
     private String orderNumber;
     
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "customer_id", nullable = false)
     private Customer customer;
     
