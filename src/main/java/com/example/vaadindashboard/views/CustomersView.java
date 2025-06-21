@@ -11,7 +11,6 @@ import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
-import com.vaadin.flow.component.grid.HeaderRow;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -23,7 +22,6 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.EmailField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.binder.Binder;
-import com.vaadin.flow.data.binder.ValidationException;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
@@ -50,8 +48,9 @@ public class CustomersView extends VerticalLayout {
     
     // Default visible columns
     private static final Set<String> DEFAULT_VISIBLE_COLUMNS = Set.of(
-        "id", "firstName", "lastName", "email", "phone"
+        "id", "firstName", "lastName", "email", "phone", "actions"
     );
+    private static final Set<String> ALWAYS_VISIBLE_COLUMNS = Set.of("actions");
 
     @Autowired
     public CustomersView(CustomerService customerService) {
@@ -106,6 +105,8 @@ public class CustomersView extends VerticalLayout {
             if (selected.contains("Email")) visibleColumns.add("email");
             if (selected.contains("Phone")) visibleColumns.add("phone");
             
+            // Always include actions column
+            visibleColumns.add("actions");
             updateColumnVisibility();
         });
         
@@ -201,7 +202,7 @@ public class CustomersView extends VerticalLayout {
     
     private void updateColumnVisibility() {
         columnMap.forEach((key, column) -> 
-            column.setVisible(visibleColumns.contains(key))
+            column.setVisible(ALWAYS_VISIBLE_COLUMNS.contains(key) || visibleColumns.contains(key))
         );
     }
     
@@ -229,13 +230,25 @@ public class CustomersView extends VerticalLayout {
         dialog.setCloseOnEsc(true);
         dialog.setCloseOnOutsideClick(false);
         
-        boolean isNew = customer.getId() == null;
+        // Create a copy of the customer to edit
+        Customer customerToEdit = new Customer();
+        if (customer.getId() != null) {
+            // If editing, copy all properties from the existing customer
+            customerToEdit.setId(customer.getId());
+            customerToEdit.setEmail(customer.getEmail());
+            customerToEdit.setFirstName(customer.getFirstName());
+            customerToEdit.setLastName(customer.getLastName());
+            customerToEdit.setPhone(customer.getPhone());
+        }
+        
+        boolean isNew = customerToEdit.getId() == null;
         dialog.setHeaderTitle((isNew ? "New" : "Edit") + " Customer");
         
         // Create form fields
         TextField firstNameField = new TextField("First Name");
         firstNameField.setRequired(true);
         firstNameField.setWidthFull();
+        firstNameField.setAutofocus(true);
         
         TextField lastNameField = new TextField("Last Name");
         lastNameField.setRequired(true);
@@ -244,9 +257,11 @@ public class CustomersView extends VerticalLayout {
         EmailField emailField = new EmailField("Email");
         emailField.setRequired(true);
         emailField.setWidthFull();
+        emailField.setErrorMessage("Please enter a valid email address");
         
         TextField phoneField = new TextField("Phone");
         phoneField.setWidthFull();
+        phoneField.setPlaceholder("e.g. +1234567890");
         
         // Create form layout
         VerticalLayout formLayout = new VerticalLayout(
@@ -268,26 +283,29 @@ public class CustomersView extends VerticalLayout {
         binder.forField(emailField)
             .asRequired("Valid email is required")
             .withValidator(email -> !customerService.existsByEmail(email) || 
-                (customer.getId() != null && email.equals(customer.getEmail())), 
+                (customerToEdit.getId() != null && email.equals(customerToEdit.getEmail())), 
                 "Email already in use")
             .bind(Customer::getEmail, Customer::setEmail);
             
         binder.forField(phoneField)
+            .withValidator(phone -> phone == null || phone.isEmpty() || phone.matches("^\\+?[0-9\\s-]+"), 
+                "Please enter a valid phone number")
             .bind(Customer::getPhone, Customer::setPhone);
         
         // Set initial values
-        binder.readBean(customer);
+        binder.readBean(customerToEdit);
         
         // Save button
-        Button saveButton = new Button("Save", e -> {
+        Button saveButton = new Button(isNew ? "Create" : "Save Changes", e -> {
             try {
-                binder.writeBean(customer);
-                customerService.save(customer);
-                showNotification("Customer " + (isNew ? "created" : "updated") + " successfully");
-                dialog.close();
-                updateList();
-            } catch (ValidationException ex) {
-                // Validation errors will be shown on the fields
+                if (binder.writeBeanIfValid(customerToEdit)) {
+                    customerService.save(customerToEdit);
+                    showNotification("Customer " + (isNew ? "created" : "updated") + " successfully");
+                    dialog.close();
+                    updateList();
+                }
+            } catch (Exception ex) {
+                showNotification("Error saving customer: " + ex.getMessage());
             }
         });
         saveButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
@@ -296,11 +314,13 @@ public class CustomersView extends VerticalLayout {
         Button cancelButton = new Button("Cancel", e -> dialog.close());
         
         // Add buttons to footer
-        HorizontalLayout buttons = new HorizontalLayout(saveButton, cancelButton);
+        HorizontalLayout buttons = new HorizontalLayout(cancelButton, saveButton);
         buttons.setJustifyContentMode(FlexComponent.JustifyContentMode.END);
         buttons.setWidthFull();
+        buttons.setSpacing(true);
         
         dialog.add(formLayout, buttons);
+        dialog.setWidth("500px");
         dialog.open();
     }
     
