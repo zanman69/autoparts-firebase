@@ -3,6 +3,7 @@ package com.example.vaadindashboard.views;
 import com.example.vaadindashboard.components.BackorderForm;
 import com.example.vaadindashboard.dto.BackorderFormData;
 import com.example.vaadindashboard.model.*;
+import com.example.vaadindashboard.service.BackorderService;
 import com.example.vaadindashboard.service.CustomerService;
 import com.example.vaadindashboard.service.ProductService;
 import com.vaadin.flow.component.UI;
@@ -20,9 +21,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,6 +38,9 @@ class BackordersViewTest {
 
     @Mock
     private ProductService productService;
+    
+    @Mock
+    private BackorderService backorderService;
 
     @Mock
     private UI ui;
@@ -53,7 +60,7 @@ class BackordersViewTest {
         when(ui.getSession()).thenReturn(session);
 
         // Initialize the view with mocked services
-        backordersView = new BackordersView(customerService, productService);
+        backordersView = new BackordersView(customerService, productService, backorderService);
         // Initialize the view
         backordersView.init();
     }
@@ -69,16 +76,16 @@ class BackordersViewTest {
         backordersView.saveBackorder(saveEvent);
 
         // Then
-        // Verify that the backorder was added to the in-memory list
-        assertEquals(1, backordersView.getInMemoryBackorders().size());
-        Backorder savedBackorder = backordersView.getInMemoryBackorders().get(0);
+        // Verify that the backorder was saved using the service
+        verify(backorderService).save(backorderCaptor.capture());
+        Backorder savedBackorder = backorderCaptor.getValue();
         
-        assertNotNull(savedBackorder.getId());
+        assertNotNull(savedBackorder);
         assertEquals("BO-123", savedBackorder.getOrderNumber());
         assertEquals(OrderStatus.PENDING, savedBackorder.getStatus());
-        assertEquals(1, savedBackorder.getItems().size());
         
-        // Verify the item was properly associated
+        // Verify the items were properly set
+        assertEquals(1, savedBackorder.getItems().size());
         BackorderItem savedItem = savedBackorder.getItems().get(0);
         assertSame(savedBackorder, savedItem.getBackorder());
         assertEquals(2, savedItem.getQuantity());
@@ -99,22 +106,20 @@ class BackordersViewTest {
         backordersView.saveBackorder(saveEvent);
 
         // Then
-        // Verify no backorder was added
-        assertTrue(backordersView.getInMemoryBackorders().isEmpty());
+        // Verify no backorder was saved
+        verify(backorderService, never()).save(any(Backorder.class));
         
-        // Verify error notification was shown
-        // Note: In a real test, you'd need to verify the notification was shown
         // Verify error notification was shown
         verify(ui).access(any(Command.class));
     }
 
     @Test
     void saveBackorder_WithExistingId_ShouldUpdateExisting() {
-        // Given - create an existing backorder
+        // Given - mock an existing backorder
         Backorder existing = new Backorder();
         existing.setId(1L);
         existing.setOrderNumber("BO-EXISTING");
-        backordersView.getInMemoryBackorders().add(existing);
+        when(backorderService.findById(1L)).thenReturn(Optional.of(existing));
 
         // Create update form data with the same ID
         BackorderFormData updateData = createValidBackorderFormData();
@@ -127,10 +132,9 @@ class BackordersViewTest {
         // When
         backordersView.saveBackorder(saveEvent);
 
-
         // Then
-        assertEquals(1, backordersView.getInMemoryBackorders().size());
-        Backorder updated = backordersView.getInMemoryBackorders().get(0);
+        verify(backorderService).save(backorderCaptor.capture());
+        Backorder updated = backorderCaptor.getValue();
         assertEquals(1L, updated.getId());
         assertEquals("BO-UPDATED", updated.getOrderNumber());
     }
@@ -160,8 +164,8 @@ class BackordersViewTest {
         backordersView.saveBackorder(saveEvent);
 
         // Then
-        assertEquals(1, backordersView.getInMemoryBackorders().size());
-        Backorder savedBackorder = backordersView.getInMemoryBackorders().get(0);
+        verify(backorderService).save(backorderCaptor.capture());
+        Backorder savedBackorder = backorderCaptor.getValue();
         
         // Verify both items were saved
         assertEquals(2, savedBackorder.getItems().size());
@@ -186,13 +190,18 @@ class BackordersViewTest {
     void saveBackorder_WithException_ShouldShowError() {
         // Given
         BackorderForm.SaveEvent saveEvent = mock(BackorderForm.SaveEvent.class);
-        when(saveEvent.getBackorderFormData()).thenThrow(new RuntimeException("Test exception"));
+        BackorderFormData formData = createValidBackorderFormData();
+        when(saveEvent.getBackorderFormData()).thenReturn(formData);
+        
+        // Make the service throw an exception
+        doThrow(new RuntimeException("Database error")).when(backorderService).save(any(Backorder.class));
 
         // When
         backordersView.saveBackorder(saveEvent);
 
         // Then
         // Verify error handling
+        verify(backorderService).save(any(Backorder.class));
         verify(ui).access(any(Command.class));
     }
 

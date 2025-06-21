@@ -70,6 +70,9 @@ public class MainLayout extends AppLayout {
         // Backorders
         nav.addItem(new SideNavItem("Backorders", "backorders", VaadinIcon.CART.create()));
         
+        // Customers
+        nav.addItem(new SideNavItem("Customers", "customers", VaadinIcon.USERS.create()));
+        
         // Tickets
         nav.addItem(new SideNavItem("Tickets", "tickets", VaadinIcon.TICKET.create()));
         
