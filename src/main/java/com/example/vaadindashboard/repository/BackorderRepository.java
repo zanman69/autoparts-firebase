@@ -12,15 +12,15 @@ import java.util.Optional;
 public interface BackorderRepository extends JpaRepository<Backorder, Long>, JpaSpecificationExecutor<Backorder> {
     boolean existsByOrderNumber(String orderNumber);
     
-    @EntityGraph(attributePaths = {"customer"})
+    @EntityGraph(attributePaths = {"customer", "items", "items.product"})
     List<Backorder> findAll();
     
-    @EntityGraph(attributePaths = {"customer"})
+    @EntityGraph(attributePaths = {"customer", "items", "items.product"})
     List<Backorder> findByOrderNumberContainingIgnoreCase(String orderNumber);
     
-    @EntityGraph(attributePaths = {"customer"})
+    @EntityGraph(attributePaths = {"customer", "items", "items.product"})
     List<Backorder> findByCustomer(Customer customer);
     
-    @EntityGraph(attributePaths = {"customer"})
+    @EntityGraph(attributePaths = {"customer", "items", "items.product"})
     Optional<Backorder> findById(Long id);
 }

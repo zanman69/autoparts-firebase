@@ -423,7 +423,7 @@ public class BackordersView extends VerticalLayout {
         logger.info("Processing backorder form data - ID: {}, Order #: {}", 
             formData.getId() != null ? formData.getId() : "[NEW]", 
             formData.getOrderNumber());
-        
+            
         try {
             // Validate the form data before processing
             logger.debug("Validating backorder form data");
@@ -432,7 +432,7 @@ public class BackordersView extends VerticalLayout {
             // Find existing backorder or create new one
             final boolean isNew = formData.getId() == null;
             final Backorder backorder = findOrCreateBackorder(formData, isNew);
-            final boolean isEffectivelyNew = backorder.getId() == null; // Check if it's actually new after lookup
+            final boolean isEffectivelyNew = backorder.getId() == null;
             
             logger.info("Backorder - isNew: {}, isEffectivelyNew: {}, ID: {}, Order #: {}", 
                 isNew, isEffectivelyNew, 
@@ -441,7 +441,6 @@ public class BackordersView extends VerticalLayout {
             
             // Check for potential duplicate backorders
             if (isEffectivelyNew) {
-                // For new backorders, check if one with the same order number already exists
                 List<Backorder> existing = backorderService.search(formData.getOrderNumber());
                 if (!existing.isEmpty()) {
                     String msg = String.format("WARNING: Found existing backorder with same order number #%s (ID: %s). " +
@@ -453,58 +452,28 @@ public class BackordersView extends VerticalLayout {
                 }
             }
             
-            // Make a copy of the current state for logging
-            Backorder originalBackorder = null;
-            if (!isEffectivelyNew) {
-                try {
-                    originalBackorder = new Backorder();
-                    BeanUtils.copyProperties(originalBackorder, backorder);
-                } catch (Exception e) {
-                    logger.warn("Could not create backup of backorder for logging", e);
-                }
-            }
-            
-            // Update backorder fields
+            // Update backorder fields from form data
             backorder.setOrderNumber(formData.getOrderNumber());
             backorder.setCustomer(formData.getCustomer());
             backorder.setOrderDate(formData.getOrderDate());
             backorder.setStatus(formData.getStatus());
             
-            // Clear existing items if any
-            int existingItemCount = backorder.getItems() != null ? backorder.getItems().size() : 0;
-            logger.debug("Clearing {} existing items from backorder", existingItemCount);
-            if (backorder.getItems() != null) {
-                backorder.getItems().clear();
-            } else {
-                backorder.setItems(new ArrayList<>());
-            }
-            
-            // Log before and after state for debugging
-            if (originalBackorder != null) {
-                logger.debug("Original backorder state: {}", originalBackorder);
-                logger.debug("Updated backorder state: {}", backorder);
-            }
-            
-            // Add new items using the helper method to maintain bidirectional relationship
-            if (formData.getItems() != null) {
+            // Clear existing items and add new ones
+            backorder.getItems().clear();
+            if (formData.getItems() != null && !formData.getItems().isEmpty()) {
                 logger.debug("Adding {} items to backorder", formData.getItems().size());
-                formData.getItems().forEach(itemDto -> {
+                for (BackorderFormData.OrderItemDto itemData : formData.getItems()) {
                     BackorderItem item = new BackorderItem();
-                    item.setProduct(itemDto.getProduct());
-                    item.setQuantity(itemDto.getQuantity());
-                    
-                    // Convert double to BigDecimal with proper rounding
-                    BigDecimal unitPrice = BigDecimal.valueOf(itemDto.getUnitPrice())
-                        .setScale(2, RoundingMode.HALF_UP);
-                    item.setUnitPrice(unitPrice);
-                    
-                    // Use helper method to maintain bidirectional relationship
+                    item.setProduct(itemData.getProduct());
+                    item.setQuantity(itemData.getQuantity());
+                    item.setUnitPrice(BigDecimal.valueOf(itemData.getUnitPrice())
+                        .setScale(2, RoundingMode.HALF_UP));
                     backorder.addItem(item);
                     logger.trace("Added item: {} x {} (R {})", 
                         item.getQuantity(),
                         item.getProduct() != null ? item.getProduct().getProductName() : "Unknown",
                         item.getUnitPrice());
-                });
+                }
             } else {
                 logger.debug("No items to add to backorder");
             }
@@ -515,11 +484,6 @@ public class BackordersView extends VerticalLayout {
             logger.info("Backorder saved successfully. ID: {}, Order #: {}", 
                 savedBackorder.getId(), savedBackorder.getOrderNumber());
             
-            // Log the current filter values before updating the list
-            logger.debug("Current filters - Search: '{}', Status: '{}'", 
-                searchField.getValue(), 
-                statusFilter.getValue());
-                
             // Clear any active filters that might hide the new backorder
             boolean wasFiltered = false;
             if (searchField.getValue() != null && !searchField.getValue().isEmpty()) {
@@ -542,9 +506,9 @@ public class BackordersView extends VerticalLayout {
             }
             
             // Show success notification
-            String message = String.format("Backorder #%s saved successfully", backorder.getOrderNumber());
+            String message = String.format("Backorder #%s saved successfully", savedBackorder.getOrderNumber());
             Notification.show(message, 3000, Notification.Position.TOP_END);
-            logger.info("Backorder saved successfully: {}", backorder);
+            logger.info("Backorder saved successfully: {}", savedBackorder);
             
             // Close the dialog and reset the form
             formDialog.close();
@@ -558,7 +522,7 @@ public class BackordersView extends VerticalLayout {
             
         } catch (Exception e) {
             // Unexpected error - log details and show generic message
-            String errorMsg = "An unexpected error occurred while saving the backorder";
+            String errorMsg = "An unexpected error occurred while saving the backorder: " + e.getMessage();
             logger.error("Error saving backorder: {}", e.getMessage(), e);
             Notification.show(errorMsg, 5000, Notification.Position.TOP_END);
         }
