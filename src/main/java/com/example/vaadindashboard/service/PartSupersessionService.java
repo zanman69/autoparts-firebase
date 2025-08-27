@@ -4,8 +4,8 @@ import com.example.vaadindashboard.exception.ResourceAlreadyExistsException;
 import com.example.vaadindashboard.exception.ResourceNotFoundException;
 import com.example.vaadindashboard.model.Part;
 import com.example.vaadindashboard.model.PartSupersession;
-import com.example.vaadindashboard.repository.PartRepository;
 import com.example.vaadindashboard.repository.PartSupersessionRepository;
+import com.example.vaadindashboard.views.parts.PartSupersessionDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -23,15 +23,15 @@ import java.util.Optional;
 public class PartSupersessionService {
 
     private final PartSupersessionRepository partSupersessionRepository;
-    private final PartRepository partRepository;
+    
     private final PartService partService;
 
     /**
      * Find all part supersessions with pagination
      */
-    public Page<PartSupersession> findAll(Pageable pageable) {
+    public Page<PartSupersessionDTO> findAll(Pageable pageable) {
         log.debug("Fetching all part supersessions with pagination: {}", pageable);
-        return partSupersessionRepository.findAll(pageable);
+        return partSupersessionRepository.findAllDTO(pageable);
     }
 
     /**

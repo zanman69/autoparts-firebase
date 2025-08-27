@@ -33,6 +33,13 @@ public interface PartSupersessionRepository extends JpaRepository<PartSupersessi
     // Find a specific supersession by part and superseded part
     Optional<PartSupersession> findByPartAndSupersededPart(Part part, Part supersededPart);
     
+    // DTO projection for grid display
+    @Query("SELECT new com.example.vaadindashboard.views.parts.PartSupersessionDTO(" +
+           "ps.id, ps.part.partNumber, ps.part.name, ps.supersededPart.partNumber, ps.reason, ps.effectiveDate) " +
+           "FROM PartSupersession ps")
+    org.springframework.data.domain.Page<
+        com.example.vaadindashboard.views.parts.PartSupersessionDTO> findAllDTO(org.springframework.data.domain.Pageable pageable);
+
     // Find supersessions with optional filters
     @Query("""
         SELECT ps FROM PartSupersession ps 

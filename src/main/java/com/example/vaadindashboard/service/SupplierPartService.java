@@ -5,9 +5,9 @@ import com.example.vaadindashboard.exception.ResourceNotFoundException;
 import com.example.vaadindashboard.model.Part;
 import com.example.vaadindashboard.model.Supplier;
 import com.example.vaadindashboard.model.SupplierPart;
-import com.example.vaadindashboard.repository.PartRepository;
+
 import com.example.vaadindashboard.repository.SupplierPartRepository;
-import com.example.vaadindashboard.repository.SupplierRepository;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -24,8 +24,8 @@ import java.util.Optional;
 public class SupplierPartService {
 
     private final SupplierPartRepository supplierPartRepository;
-    private final SupplierRepository supplierRepository;
-    private final PartRepository partRepository;
+    
+    
     private final PartService partService;
     private final SupplierService supplierService;
 
@@ -134,6 +134,9 @@ public class SupplierPartService {
         Part part = supplierPart.getPart();
         
         supplierPartRepository.delete(supplierPart);
+        
+        // TODO: Review this equals() usage. Part seems to be unrelated to SupplierPart.
+        // equals(): Part seems to be unrelated to SupplierPart);
         
         // If we deleted the primary supplier, set a new one if available
         if (wasPrimary) {
